@@ -1,18 +1,18 @@
 # skai.avatar Premier — AI Avatar Studio for Web, Cloud & Desktop Apps
 
-[![Live Web Studio](https://img.shields.io/badge/Live%20Web%20Studio-skai--avatar--premier.drskapps.workers.dev-6366f1?style=for-the-badge)](https://skai-avatar-premier.drskapps.workers.dev/studio)
-[![Premier Plan](https://img.shields.io/badge/Premier%20Full%20Context-%2410%2Fmonth-06b6d4?style=for-the-badge)](https://skai-avatar-premier.drskapps.workers.dev/#pricing)
+[![Live Web Studio](https://img.shields.io/badge/Live%20Web%20Studio-skai--avatar.pages.dev-6366f1?style=for-the-badge)](https://skai-avatar.pages.dev/studio)
+[![Premier Plan](https://img.shields.io/badge/Premier%20Full%20Context-%2410%2Fmonth-06b6d4?style=for-the-badge)](https://skai-avatar.pages.dev/#pricing)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981?style=for-the-badge)](LICENSE)
 
 **skai.avatar Premier** is an open, full-stack **AI Avatar Video Platform** spanning:
-1. **Live Public Web Portal & Browser Studio** (`website/` deployed on Cloudflare Workers + Static Assets)
-2. **\$10/month Premier Full Context Subscription & Billing Engine** (`cloudflare-worker/` on D1 + `server/` on Flask/SQLite with Stripe Checkout & webhook support)
+1. **Live Public Web Portal & Browser Studio** (`website/` deployed on Cloudflare Pages + Functions)
+2. **\$10/month Premier Full Context Subscription & Billing Engine** (`cloudflare-pages/` + `cloudflare-worker/` on D1 + `server/` on Flask/SQLite with Stripe Checkout & webhook support)
 3. **Cross-Platform Desktop Apps** (`src/` built with Electron + Vue 3 + Pinia + TDesign for macOS, Windows, and Linux)
 4. **Open-Source Local/GPU AI Microservices** (`ai_services/`: `faster-whisper` ASR, Coqui `XTTS v2` 8-language voice cloning, and `Wav2Lip` lip-sync synthesis)
 5. **Zero-Dependency JS & Python SDKs** (`sdk/`) so developers can embed avatar synthesis and Full Context memory into their own applications.
 
-- **Live Public Landing & Pricing**: https://skai-avatar-premier.drskapps.workers.dev
-- **Live Browser Web Studio**: https://skai-avatar-premier.drskapps.workers.dev/studio
+- **Live Public Landing & Pricing**: https://skai-avatar.pages.dev
+- **Live Browser Web Studio**: https://skai-avatar.pages.dev/studio
 - **Developer Integration & App Blueprints**: [docs/INTEGRATION_GUIDE.md](docs/INTEGRATION_GUIDE.md)
 - **SDK Quickstarts**: [sdk/README.md](sdk/README.md)
 
@@ -35,7 +35,7 @@
 
 ```mermaid
 flowchart LR
-    U[Public Users & External Apps] -->|Browser / REST / SDK| Edge[Cloudflare Worker + D1<br/>skai-avatar-premier.drskapps.workers.dev]
+    U[Public Users & External Apps] -->|Browser / REST / SDK| Edge[Cloudflare Pages + D1<br/>skai-avatar.pages.dev]
     D[Desktop Apps<br/>Electron + Vue 3] -->|License Key & Context Sync| Edge
     D -->|Local HTTP| AI
     Self[Self-Hosted Python Server<br/>server/app.py + Docker] -->|Orchestration| AI
@@ -51,7 +51,7 @@ flowchart LR
 ## Quick Start for Users & Builders
 
 ### 1. Use Live in Browser (Zero Setup)
-Open **https://skai-avatar-premier.drskapps.workers.dev/studio** to test instant guest mode, create avatars, manage Context Vaults, or upgrade to **Premier Full Context (\$10/month)** and copy your `SKAI-PREMIER-...` license key.
+Open **https://skai-avatar.pages.dev/studio** to test instant guest mode, create avatars, manage Context Vaults, or upgrade to **Premier Full Context (\$10/month)** and copy your `SKAI-PREMIER-...` license key.
 
 ### 2. Run Self-Hosted Web Studio + API Server (Python / Docker)
 ```bash

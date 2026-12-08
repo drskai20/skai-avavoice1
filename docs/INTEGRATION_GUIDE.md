@@ -60,7 +60,7 @@ Unlike single-prompt text-to-video tools, **skai.avatar Premier** models **Conte
 
 ## 3. REST API Reference
 
-Base URL (Live Public Edge): `https://skai-avatar-premier.drskapps.workers.dev`
+Base URL (Live Public Edge): `https://skai-avatar.pages.dev`
 
 | Method | Endpoint | Auth | Purpose |
 |---|---|---|---|

@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "skai-avatar",
+  "compatibility_date": "2026-12-08",
+  "compatibility_flags": ["nodejs_compat"],
+  "pages_build_output_dir": "../website",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "skai-avatar-premier-db",
+      "database_id": "b68f3b7a-9602-43d7-a677-9e0b6458bb49"
+    }
+  ],
+  "vars": {
+    "PREMIER_PRICE_USD": "10"
+  }
+}

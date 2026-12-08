@@ -9,7 +9,7 @@ const dataRoot = isWin
   ? path.join('D:', 'skai_avatar_data')
   : path.join(os.homedir(), 'skai_avatar_data')
 
-export const cloudApiUrl = process.env.SKAI_CLOUD_URL || 'https://skai-avatar-premier.drskapps.workers.dev'
+export const cloudApiUrl = process.env.SKAI_CLOUD_URL || 'https://skai-avatar.pages.dev'
 
 export const serviceUrl = {
   face2face: `http://${aiHost}:8383/easy`,

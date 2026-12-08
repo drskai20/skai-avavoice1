@@ -23,7 +23,7 @@
         <div class="field-block">
           <label class="field-label">Public Cloud Server URL</label>
           <div class="row-gap">
-            <t-input v-model="cloudUrlInput" placeholder="https://skai-avatar-premier.drskapps.workers.dev" />
+            <t-input v-model="cloudUrlInput" placeholder="https://skai-avatar.pages.dev" />
             <t-button variant="outline" @click="saveCloudUrl">Save</t-button>
           </div>
         </div>

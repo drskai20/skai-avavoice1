@@ -12,7 +12,7 @@ import urllib.error
 import urllib.request
 from typing import Any, Dict, Optional
 
-DEFAULT_BASE_URL = "https://skai-avatar-premier.drskapps.workers.dev"
+DEFAULT_BASE_URL = "https://skai-avatar.pages.dev"
 
 
 class SkaiAvatarError(RuntimeError):

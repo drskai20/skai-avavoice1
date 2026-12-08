@@ -8,7 +8,7 @@ Embed **skai.avatar Premier** (avatars, 8-language voice cloning, Context Vaults
 import { SkaiAvatarClient } from "./skai-avatar-sdk.js";
 
 const client = new SkaiAvatarClient({
-  baseUrl: "https://skai-avatar-premier.drskapps.workers.dev",
+  baseUrl: "https://skai-avatar.pages.dev",
 });
 
 // 1. Authenticate (or pass an existing JWT token)
@@ -42,7 +42,7 @@ console.log(video);
 ```python
 from skai_avatar_client import SkaiAvatarClient
 
-client = SkaiAvatarClient(base_url="https://skai-avatar-premier.drskapps.workers.dev")
+client = SkaiAvatarClient(base_url="https://skai-avatar.pages.dev")
 client.login("creator@example.com", "your-password")
 
 contexts = client.list_contexts()["contexts"]

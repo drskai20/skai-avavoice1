@@ -2,10 +2,10 @@
  * skai.avatar Premier JavaScript / TypeScript-friendly SDK (Zero Dependencies)
  * Works in Browser, Node.js 18+, and Cloudflare Workers / Edge runtimes.
  *
- * Default live endpoint: https://skai-avatar-premier.drskapps.workers.dev
+ * Default live endpoint: https://skai-avatar.pages.dev
  */
 
-export const DEFAULT_BASE_URL = "https://skai-avatar-premier.drskapps.workers.dev";
+export const DEFAULT_BASE_URL = "https://skai-avatar.pages.dev";
 
 export class SkaiAvatarClient {
   constructor({ baseUrl = DEFAULT_BASE_URL, token = "" } = {}) {
