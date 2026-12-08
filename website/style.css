@@ -385,8 +385,8 @@ ul { list-style: none; }
 }
 
 .avatar-ring {
-  width: 64px;
-  height: 64px;
+  width: 84px;
+  height: 84px;
   margin: 0 auto 12px;
   border-radius: 50%;
   background: linear-gradient(135deg, #6366f1, #06b6d4);
@@ -397,6 +397,12 @@ ul { list-style: none; }
   font-size: 1.25rem;
   color: #fff;
   box-shadow: 0 0 0 6px rgba(99, 102, 241, 0.2);
+  overflow: hidden;
+}
+.avatar-ring img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .avatar-wave {
@@ -667,6 +673,94 @@ ul { list-style: none; }
   padding-top: 22px;
   text-align: center;
   font-size: 0.84rem;
+}
+
+/* ===== Avatar Roster, App Upload & Social Share ===== */
+.roster-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 22px;
+}
+.roster-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  box-shadow: var(--shadow-sm);
+}
+.roster-img {
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 3px solid var(--primary-light);
+}
+.roster-card h3 { font-size: 1.15rem; font-weight: 800; }
+.roster-card p { font-size: 0.86rem; color: var(--text-muted); flex: 1; }
+
+.upload-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.upload-input {
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 0.88rem;
+  background: #fff;
+}
+.uploaded-builds {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+.uploaded-build-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 0.86rem;
+}
+
+.share-section { text-align: center; }
+.share-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+.share-btn {
+  padding: 11px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: #ffffff;
+  font-weight: 600;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: all var(--transition);
+  box-shadow: var(--shadow-sm);
+}
+.share-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  transform: translateY(-2px);
+}
+.share-feedback {
+  margin-top: 14px;
+  font-size: 0.88rem;
+  color: var(--primary-dark);
+  min-height: 22px;
 }
 
 /* ===== Responsive ===== */

@@ -273,36 +273,79 @@ export default {
               badge: "Live Now",
               description: "Run directly in any modern browser with Full Context Vault & Cloud Sync.",
               action_url: "/studio",
+              download_url: "/studio",
               requirements: "Chrome, Safari, Edge, or Firefox",
             },
             {
+              id: "mobile",
+              name: "Mobile Apps (iOS & Android)",
+              badge: "PWA + Mobile Runner",
+              description: "Install & run on iPhone, iPad, and Android with 1-tap Home Screen launch.",
+              action_url: "/downloads/skai-avatar-mobile-app.html",
+              download_url: "/downloads/skai-avatar-mobile-app.html",
+              filename: "skai-avatar-mobile-app.html",
+              requirements: "iOS 15+ Safari or Android Chrome",
+            },
+            {
               id: "macos",
-              name: "macOS Desktop App (.dmg)",
+              name: "macOS Desktop (.dmg / Runner)",
               badge: "Apple Silicon & Intel",
               description: "Native Electron + local MPS AI engine with Premier License Key sync.",
               build_command: "npm run build:mac",
               artifact: "skai-avatar-4-mac-2.0.0-mac.dmg",
+              download_url: "/downloads/skai-avatar-mac-launcher.command",
+              filename: "skai-avatar-mac-launcher.command",
               requirements: "macOS 12+, 8GB RAM, FFmpeg",
             },
             {
               id: "windows",
-              name: "Windows Desktop App (.exe)",
+              name: "Windows Desktop (.exe / Runner)",
               badge: "Win 10/11 x64",
               description: "Full desktop studio with cloud & local synthesis sync.",
               build_command: "npm run build:win",
               artifact: "skai-avatar-4-mac-2.0.0-setup.exe",
+              download_url: "/downloads/skai-avatar-windows-launcher.bat",
+              filename: "skai-avatar-windows-launcher.bat",
               requirements: "Windows 10/11 64-bit",
             },
             {
               id: "linux",
-              name: "Linux AppImage",
+              name: "Linux Desktop (.AppImage / Runner)",
               badge: "x86_64",
               description: "Portable desktop studio for Ubuntu, Fedora, and Arch.",
               build_command: "npm run build:linux",
               artifact: "skai-avatar-4-mac-2.0.0.AppImage",
+              download_url: "/downloads/skai-avatar-linux-launcher.sh",
+              filename: "skai-avatar-linux-launcher.sh",
               requirements: "Linux x64 + FUSE",
             },
           ],
+        });
+      }
+
+      if (path === "/api/downloads/upload" && request.method === "POST") {
+        let platform = "desktop";
+        let filename = "skai-avatar-build";
+        let size = 0;
+        const ct = request.headers.get("Content-Type") || "";
+        if (ct.includes("multipart/form-data")) {
+          const form = await request.formData();
+          platform = String(form.get("platform") || platform);
+          const f = form.get("file");
+          if (f && typeof f === "object" && f.name) {
+            filename = f.name;
+            size = f.size || 0;
+          }
+        } else {
+          const body = await request.json().catch(() => ({}));
+          platform = body.platform || platform;
+          filename = body.filename || filename;
+          size = Number(body.size || 0);
+        }
+        return json({
+          code: 0,
+          msg: `Build package registered for ${platform}`,
+          upload: { platform, filename, size, uploaded_at: Math.floor(Date.now() / 1000) },
         });
       }
 

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   skai.avatar Premier — Public Landing Scripts
+   skai.avatar Premier — Public Landing, App Upload & Social Share Scripts
    ========================================================================== */
 
 (function () {
@@ -9,6 +9,16 @@
   const navToggle = document.getElementById('nav-toggle');
   const navMenu = document.getElementById('nav-menu');
   const navLinks = document.querySelectorAll('.nav-link');
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+
+  let deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+  });
 
   window.addEventListener('scroll', () => {
     if (!navbar) return;
@@ -43,7 +53,21 @@
     });
   });
 
-  // Fetch live platform download details when clicking desktop build buttons
+  // Mobile App PWA Install / Launch
+  const mobileBtn = document.getElementById('install-mobile-btn');
+  if (mobileBtn) {
+    mobileBtn.addEventListener('click', async () => {
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        await deferredPrompt.userChoice.catch(() => {});
+        deferredPrompt = null;
+        return;
+      }
+      window.location.href = '/downloads/skai-avatar-mobile-app.html';
+    });
+  }
+
+  // Fetch live platform download details when clicking build info buttons
   document.querySelectorAll('.download-action').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const platform = btn.getAttribute('data-platform');
@@ -57,9 +81,9 @@
             <h4>${item.name} — ${item.badge}</h4>
             <p style="color:#475569;margin-bottom:10px;">${item.description}</p>
             <ol>
-              <li>Target artifact: <code>${item.artifact}</code> (${item.requirements})</li>
-              <li>Build command: <code>${item.build_command}</code></li>
-              <li>Open <strong>Premier Account</strong> inside the desktop app and paste your <code>SKAI-PREMIER-...</code> key from the <a href="/studio#upgrade" style="color:#4f46e5;font-weight:600;">Web Studio</a> to enable Full Context.</li>
+              <li>Direct runner file: <a href="${item.download_url}" download style="color:#4f46e5;font-weight:600;">${item.filename || item.download_url}</a></li>
+              <li>Native installer artifact: <code>${item.artifact || 'Web PWA'}</code> (${item.requirements})</li>
+              <li>Build from source: <code>${item.build_command || 'Open /studio'}</code></li>
             </ol>
           `;
           drawer.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -67,6 +91,64 @@
       } catch (_) {
         if (drawer) drawer.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
+    });
+  });
+
+  // Upload Mobile / Windows / macOS / Linux Installer Package
+  const uploadForm = document.getElementById('app-upload-form');
+  const uploadedList = document.getElementById('uploaded-builds-list');
+  if (uploadForm && uploadedList) {
+    uploadForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const platform = document.getElementById('upload-platform').value;
+      const file = document.getElementById('upload-file').files[0];
+      if (!file) return;
+
+      const localBlobUrl = URL.createObjectURL(file);
+      let serverDownloadUrl = localBlobUrl;
+      let statusNote = 'Ready for local download';
+
+      try {
+        const fd = new FormData();
+        fd.append('platform', platform);
+        fd.append('file', file);
+        const res = await fetch('/api/downloads/upload', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (data?.upload?.download_url) serverDownloadUrl = data.upload.download_url;
+        if (data?.msg) statusNote = data.msg;
+      } catch (_) {}
+
+      const item = document.createElement('div');
+      item.className = 'uploaded-build-item';
+      const mb = (file.size / (1024 * 1024)).toFixed(2);
+      item.innerHTML = `
+        <div>
+          <strong>[${platform.toUpperCase()}] ${file.name}</strong>
+          <span style="color:#64748b;margin-left:8px;">${mb} MB • ${statusNote}</span>
+        </div>
+        <a class="btn btn-primary btn-sm" href="${serverDownloadUrl}" download="${file.name}">Download</a>
+      `;
+      uploadedList.prepend(item);
+      uploadForm.reset();
+    });
+  }
+
+  // Instant Social Media Share Routing
+  const feedback = document.getElementById('share-feedback');
+  document.querySelectorAll('[data-share]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const platform = btn.getAttribute('data-share');
+      window.SkaiShare?.shareToPlatform(
+        platform,
+        {
+          title: 'skai.avatar Premier — AI Avatar Studio',
+          text: 'Create talking-head AI videos with Rush, Magil, Lishi & Vedh across Web, Mobile & Desktop!',
+          url: window.location.origin,
+        },
+        (msg) => {
+          if (feedback) feedback.textContent = msg;
+        }
+      );
     });
   });
 })();

@@ -1,0 +1,18 @@
+{
+  "name": "skai.avatar Premier Studio",
+  "short_name": "skai.avatar",
+  "description": "AI Avatar Video Generator & $10/mo Full Context Studio for Mobile, Web & Desktop.",
+  "start_url": "/studio",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b0f19",
+  "theme_color": "#6366f1",
+  "icons": [
+    {
+      "src": "/assets/avatars/rush.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}

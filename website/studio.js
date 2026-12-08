@@ -19,7 +19,22 @@
     speaking: false,
     rendering: false,
     pollTimer: null,
+    sharePayload: {
+      title: 'skai.avatar Premier — AI Avatar Studio',
+      text: 'Create talking-head AI videos with Rush, Magil, Lishi & Vedh across Web, Mobile & Desktop!',
+      url: window.location.origin,
+    },
   };
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+
+  let deferredInstallPrompt = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+  });
 
   function toast(msg) {
     const el = document.getElementById('toast');
@@ -416,6 +431,19 @@
           toast(err.message);
         }
       };
+
+      const shareBtn = document.createElement('button');
+      shareBtn.className = 'btn btn-outline btn-sm';
+      shareBtn.type = 'button';
+      shareBtn.textContent = '📤 Share';
+      shareBtn.onclick = () => {
+        openShareModal({
+          title: `${v.title} — skai.avatar Premier`,
+          text: `Watch "${v.title}" featuring AI presenter ${v.avatar_name || 'Rush'} on skai.avatar Premier:`,
+          url: window.location.origin + '/studio',
+        });
+      };
+      btnRow.appendChild(shareBtn);
       btnRow.appendChild(delBtn);
 
       grid.appendChild(card);
@@ -470,7 +498,66 @@
     } catch (_) {}
   }
 
+  function openShareModal(payload) {
+    if (payload) state.sharePayload = payload;
+    const titleEl = document.getElementById('share-modal-title');
+    if (titleEl && state.sharePayload?.title) titleEl.textContent = state.sharePayload.title;
+    document.getElementById('share-modal')?.classList.remove('hidden');
+  }
+
+  function closeShareModal() {
+    document.getElementById('share-modal')?.classList.add('hidden');
+  }
+
   function bindEvents() {
+    document.getElementById('top-share-btn')?.addEventListener('click', () => {
+      openShareModal({
+        title: 'skai.avatar Premier — AI Avatar Studio',
+        text: 'Create talking-head AI videos with Rush, Magil, Lishi & Vedh across Web, Mobile & Desktop!',
+        url: window.location.origin + '/studio',
+      });
+    });
+    document.getElementById('close-share-btn')?.addEventListener('click', closeShareModal);
+    document.querySelectorAll('[data-modal-share]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const platform = btn.getAttribute('data-modal-share');
+        window.SkaiShare?.shareToPlatform(platform, state.sharePayload, toast);
+      });
+    });
+
+    document.getElementById('studio-mobile-install')?.addEventListener('click', async () => {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice.catch(() => {});
+        deferredInstallPrompt = null;
+        return;
+      }
+      window.open('/downloads/skai-avatar-mobile-app.html', '_blank', 'noopener');
+    });
+
+    document.getElementById('studio-app-upload-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const platform = document.getElementById('studio-upload-platform').value;
+      const file = document.getElementById('studio-upload-file').files[0];
+      if (!file) return;
+      const localUrl = URL.createObjectURL(file);
+      let dlUrl = localUrl;
+      try {
+        const fd = new FormData();
+        fd.append('platform', platform);
+        fd.append('file', file);
+        const res = await fetch('/api/downloads/upload', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (data?.upload?.download_url) dlUrl = data.upload.download_url;
+      } catch (_) {}
+      const list = document.getElementById('studio-uploaded-list');
+      const row = document.createElement('div');
+      row.className = 'billing-row';
+      row.innerHTML = `<span>[${platform.toUpperCase()}] ${file.name}</span><a href="${dlUrl}" download="${file.name}" style="color:#67e8f9;font-weight:600">Download</a>`;
+      list.prepend(row);
+      e.target.reset();
+      toast(`App file "${file.name}" ready for ${platform}!`);
+    });
     document.querySelectorAll('.nav-item').forEach((btn) => {
       btn.addEventListener('click', () => switchView(btn.dataset.view));
     });

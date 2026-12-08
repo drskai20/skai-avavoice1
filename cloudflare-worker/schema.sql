@@ -73,9 +73,9 @@ CREATE TABLE IF NOT EXISTS billing_events (
   created_at INTEGER NOT NULL
 );
 
-INSERT OR IGNORE INTO avatars (id, user_id, name, role, voice_lang, accent_color, is_preset, created_at)
+INSERT OR REPLACE INTO avatars (id, user_id, name, role, voice_lang, accent_color, thumbnail_url, video_path, is_preset, created_at)
 VALUES
-  (1, NULL, 'Aria Vance', 'Executive Keynotes & SaaS Demos', 'en', '#6366f1', 1, 1733650000),
-  (2, NULL, 'Marcus Chen', 'Product Walkthroughs & Tech Briefs', 'en', '#0ea5e9', 1, 1733650000),
-  (3, NULL, 'Lin Mei (林梅)', 'Bilingual Global Creator (EN / ZH)', 'zh', '#ec4899', 1, 1733650000),
-  (4, NULL, 'Sora Takahashi', 'Multilingual Studio Host (JA / EN)', 'ja', '#10b981', 1, 1733650000);
+  (1, NULL, 'Rush', 'Executive Keynotes & SaaS Demos', 'en', '#6366f1', '/assets/avatars/rush.jpg', '', 1, 1733650000),
+  (2, NULL, 'Magil', 'Product Walkthroughs & Creative Tech', 'en', '#0ea5e9', '/assets/avatars/magil.jpg', '', 1, 1733650000),
+  (3, NULL, 'Lishi', 'Bilingual Global Creator (EN / ZH)', 'zh', '#ec4899', '/assets/avatars/lishi.jpg', '', 1, 1733650000),
+  (4, NULL, 'Vedh', 'AI Engineering & Studio Host', 'en', '#10b981', '/assets/avatars/vedh.svg', '', 1, 1733650000);

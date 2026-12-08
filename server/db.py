@@ -90,10 +90,10 @@ CREATE TABLE IF NOT EXISTS billing_events (
 """
 
 PRESET_AVATARS = [
-    ("Aria Vance", "Executive Keynotes & SaaS Demos", "en", "#6366f1"),
-    ("Marcus Chen", "Product Walkthroughs & Tech Briefs", "en", "#0ea5e9"),
-    ("Lin Mei (林梅)", "Bilingual Global Creator (EN / ZH)", "zh", "#ec4899"),
-    ("Sora Takahashi", "Multilingual Studio Host (JA / EN)", "ja", "#10b981"),
+    ("Rush", "Executive Keynotes & SaaS Demos", "en", "#6366f1", "/assets/avatars/rush.jpg"),
+    ("Magil", "Product Walkthroughs & Creative Tech", "en", "#0ea5e9", "/assets/avatars/magil.jpg"),
+    ("Lishi", "Bilingual Global Creator (EN / ZH)", "zh", "#ec4899", "/assets/avatars/lishi.jpg"),
+    ("Vedh", "AI Engineering & Studio Host", "en", "#10b981", "/assets/avatars/vedh.svg"),
 ]
 
 
@@ -122,11 +122,11 @@ def init_db() -> None:
         existing = conn.execute("SELECT COUNT(*) AS cnt FROM avatars WHERE is_preset = 1").fetchone()["cnt"]
         if existing == 0:
             now = int(time.time())
-            for name, role, lang, color in PRESET_AVATARS:
+            for name, role, lang, color, thumb in PRESET_AVATARS:
                 conn.execute(
                     """
-                    INSERT INTO avatars (user_id, name, role, voice_lang, accent_color, is_preset, created_at)
-                    VALUES (NULL, ?, ?, ?, ?, 1, ?)
+                    INSERT INTO avatars (user_id, name, role, voice_lang, accent_color, thumbnail_url, is_preset, created_at)
+                    VALUES (NULL, ?, ?, ?, ?, ?, 1, ?)
                     """,
-                    (name, role, lang, color, now),
+                    (name, role, lang, color, thumb, now),
                 )
