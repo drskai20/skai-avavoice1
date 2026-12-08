@@ -1,0 +1,34 @@
+# =============================================================================
+# skai-avatar-4-mac macOS — Open Source AI Services (No NVIDIA CUDA required)
+# All packages are free, open-source, and run on macOS (Apple Silicon MPS or CPU)
+# =============================================================================
+
+# Web framework for REST APIs (replaces Docker container HTTP endpoints)
+Flask==3.0.0
+Flask-Cors==4.0.0
+
+# ===== ASR: faster-whisper (OpenAI Whisper via CTranslate2) =====
+# Runs on macOS CPU / Apple Silicon, Linux, and Windows
+faster-whisper==1.0.0
+
+# ===== TTS / Voice Cloning: Coqui TTS (XTTS v2) =====
+# Open-source voice cloning & TTS
+# Works on macOS CPU / MPS for inference
+TTS==0.22.0
+
+# ===== Video Lip-Sync: Wav2Lip dependencies =====
+# Open-source lip-sync video synthesis
+opencv-python-headless==4.8.1.78
+numpy==1.24.4
+
+# Audio I/O & processing
+librosa==0.10.1
+soundfile==0.12.1
+pydub==0.25.1
+
+# Requests for model downloads
+requests==2.31.0
+tqdm==4.66.1
+
+# Python dotenv for config
+python-dotenv==1.0.0

@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>skai.avatar Premier — Live Web Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="studio.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <a href="/" class="brand">
+          <span class="brand-mark">S</span>
+          <span>skai<span>.avatar</span></span>
+        </a>
+        <span class="plan-badge" id="plan-badge">Public Starter</span>
+      </div>
+      <div class="topbar-right">
+        <div class="quota-pill" id="quota-pill">Context: 0 / 300 chars</div>
+        <button class="btn btn-premier btn-sm" id="top-upgrade-btn">Upgrade • $10/mo</button>
+        <button class="btn btn-ghost btn-sm" id="account-chip">Guest</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <!-- Sidebar Navigation -->
+      <aside class="sidebar">
+        <nav class="side-nav">
+          <button class="nav-item active" data-view="studio">🎬 Video Studio</button>
+          <button class="nav-item" data-view="context">🧠 Context Vault</button>
+          <button class="nav-item" data-view="avatars">🧑 Avatars</button>
+          <button class="nav-item" data-view="works">🎞️ My Works</button>
+          <button class="nav-item" data-view="account">💎 Premier ($10/mo)</button>
+        </nav>
+
+        <div class="side-card" id="side-premier-card">
+          <div class="side-card-title">Full Context Engine</div>
+          <p id="side-premier-desc">Unlock 15,000-char scripts, persistent Persona Memory &amp; 1080p HD across Web + Apps.</p>
+          <button class="btn btn-premier btn-full btn-sm" id="side-upgrade-btn">Unlock for $10/mo</button>
+        </div>
+      </aside>
+
+      <!-- Main Panel -->
+      <main class="main-panel">
+        <!-- STUDIO VIEW -->
+        <section class="view active" id="view-studio">
+          <div class="studio-grid">
+            <!-- Left: Avatar Picker -->
+            <div class="panel">
+              <div class="panel-header">
+                <h3>1. Select Avatar</h3>
+                <button class="link-btn" data-jump="avatars">+ New</button>
+              </div>
+              <div class="avatar-list" id="studio-avatar-list"></div>
+            </div>
+
+            <!-- Center: Live Stage Preview -->
+            <div class="panel stage-panel">
+              <div class="panel-header">
+                <h3>Preview Stage</h3>
+                <span class="quality-tag" id="quality-tag">720p • Watermarked</span>
+              </div>
+              <div class="stage-canvas" id="stage-canvas">
+                <div class="stage-avatar-circle" id="stage-avatar-circle">AV</div>
+                <h4 id="stage-avatar-name">Aria Vance</h4>
+                <p id="stage-avatar-role">Executive Keynotes &amp; SaaS Demos</p>
+                <div class="stage-context-chip" id="stage-context-chip">Context: Basic (300 chars)</div>
+              </div>
+              <div class="stage-meta">
+                <label class="field-label" for="video-title">Video Title</label>
+                <input id="video-title" class="input" type="text" placeholder="e.g., Q4 Product Launch Keynote" />
+              </div>
+            </div>
+
+            <!-- Right: Full Context Script & Synthesis -->
+            <div class="panel">
+              <div class="panel-header">
+                <h3>2. Script &amp; Full Context</h3>
+                <span class="char-counter" id="char-counter">0 / 300</span>
+              </div>
+
+              <div class="field-row">
+                <div>
+                  <label class="field-label" for="studio-context-select">Context Vault</label>
+                  <select id="studio-context-select" class="input"></select>
+                </div>
+                <div>
+                  <label class="field-label" for="studio-lang-select">Voice Language</label>
+                  <select id="studio-lang-select" class="input">
+                    <option value="en">English (en)</option>
+                    <option value="zh">Chinese (zh)</option>
+                    <option value="ja">Japanese (ja)</option>
+                    <option value="ko">Korean (ko)</option>
+                    <option value="fr">French (fr)</option>
+                    <option value="de">German (de)</option>
+                    <option value="es">Spanish (es)</option>
+                    <option value="ar">Arabic (ar)</option>
+                  </select>
+                </div>
+              </div>
+
+              <label class="field-label" for="script-input">Spoken Script</label>
+              <textarea id="script-input" class="textarea" rows="9" placeholder="Write your avatar script or rough bullet notes, then click Enhance with Full Context..."></textarea>
+
+              <div class="enhance-bar">
+                <button class="btn btn-outline btn-sm" id="enhance-btn">✨ Enhance with Full Context</button>
+                <span class="enhance-hint" id="enhance-hint">Premier ($10/mo) unlocks 15,000 chars + AI polish</span>
+              </div>
+
+              <button class="btn btn-primary btn-full" id="synthesize-btn">Generate Lip-Sync Video →</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- FULL CONTEXT VAULT VIEW -->
+        <section class="view" id="view-context">
+          <div class="view-header">
+            <div>
+              <h2>Full Context Vault</h2>
+              <p>Persistent persona, audience, glossary, and session memory applied to every generation.</p>
+            </div>
+            <button class="btn btn-primary btn-sm" id="new-context-btn">+ New Context Vault</button>
+          </div>
+          <div class="context-layout">
+            <div class="context-cards" id="context-list"></div>
+            <form class="panel context-form" id="context-form">
+              <h3 id="context-form-title">Edit Context Profile</h3>
+              <input type="hidden" id="ctx-id" />
+              <label class="field-label">Vault Name</label>
+              <input class="input" id="ctx-title" required placeholder="e.g., SaaS Launch Keynote" />
+              <div class="field-row">
+                <div>
+                  <label class="field-label">Presenter Persona</label>
+                  <input class="input" id="ctx-persona" placeholder="e.g., Head of Product" />
+                </div>
+                <div>
+                  <label class="field-label">Target Audience</label>
+                  <input class="input" id="ctx-audience" placeholder="e.g., Enterprise CTOs" />
+                </div>
+              </div>
+              <label class="field-label">Tone &amp; Delivery Style</label>
+              <input class="input" id="ctx-tone" placeholder="e.g., Executive, clear, energetic" />
+              <label class="field-label">System Instructions &amp; Brand Rules</label>
+              <textarea class="textarea" id="ctx-system" rows="3" placeholder="Key positioning, compliance notes, and narrative rules..."></textarea>
+              <label class="field-label">Glossary &amp; Pronunciation Terms</label>
+              <input class="input" id="ctx-glossary" placeholder="e.g., skai-avatar, XTTS v2, Wav2Lip" />
+              <label class="field-label">Cross-Session Memory Notes</label>
+              <textarea class="textarea" id="ctx-memory" rows="3" placeholder="What happened in previous videos in this series..."></textarea>
+              <button type="submit" class="btn btn-primary">Save Context Vault</button>
+            </form>
+          </div>
+        </section>
+
+        <!-- AVATARS VIEW -->
+        <section class="view" id="view-avatars">
+          <div class="view-header">
+            <div>
+              <h2>Avatars &amp; Cloned Voices</h2>
+              <p>Use Premier studio presenters or upload your own avatar video.</p>
+            </div>
+          </div>
+          <div class="avatars-layout">
+            <form class="panel" id="avatar-create-form">
+              <h3>Create Custom Avatar</h3>
+              <label class="field-label">Avatar Name</label>
+              <input class="input" id="avatar-name" required placeholder="e.g., Sarah Studio Host" />
+              <label class="field-label">Role / Description</label>
+              <input class="input" id="avatar-role" placeholder="e.g., Weekly Product Updates" />
+              <label class="field-label">Primary Language</label>
+              <select class="input" id="avatar-lang">
+                <option value="en">English (en)</option>
+                <option value="zh">Chinese (zh)</option>
+                <option value="ja">Japanese (ja)</option>
+                <option value="ko">Korean (ko)</option>
+                <option value="fr">French (fr)</option>
+                <option value="de">German (de)</option>
+                <option value="es">Spanish (es)</option>
+                <option value="ar">Arabic (ar)</option>
+              </select>
+              <label class="field-label">Reference Video (Optional MP4/MOV)</label>
+              <input class="input" id="avatar-file" type="file" accept="video/mp4,video/quicktime" />
+              <button type="submit" class="btn btn-primary">Create Avatar</button>
+            </form>
+            <div class="avatar-grid" id="avatar-grid"></div>
+          </div>
+        </section>
+
+        <!-- MY WORKS VIEW -->
+        <section class="view" id="view-works">
+          <div class="view-header">
+            <div>
+              <h2>My Generated Videos</h2>
+              <p>Real-time synthesis queue, playback preview, and HD downloads.</p>
+            </div>
+            <button class="btn btn-outline btn-sm" id="refresh-works-btn">Refresh</button>
+          </div>
+          <div class="works-grid" id="works-grid"></div>
+        </section>
+
+        <!-- ACCOUNT & $10 PREMIER SUBSCRIPTION VIEW -->
+        <section class="view" id="view-account">
+          <div class="account-grid">
+            <div class="panel">
+              <h3>Public Account &amp; Cloud Sync</h3>
+              <div id="account-logged-in-box" class="hidden">
+                <p class="kv"><span>Name</span><strong id="acc-name">—</strong></p>
+                <p class="kv"><span>Email</span><strong id="acc-email">—</strong></p>
+                <p class="kv"><span>Current Plan</span><strong id="acc-plan">Public Starter</strong></p>
+                <p class="kv"><span>Context Limit</span><strong id="acc-limit">300 chars</strong></p>
+                <div class="license-box" id="license-box">
+                  <div class="field-label">Desktop App Sync License Key</div>
+                  <div class="license-row">
+                    <code id="acc-license">—</code>
+                    <button class="btn btn-outline btn-sm" id="copy-license-btn">Copy</button>
+                  </div>
+                </div>
+                <div class="btn-row">
+                  <button class="btn btn-outline btn-sm" id="switch-account-btn">Sign Out / Switch Account</button>
+                </div>
+              </div>
+
+              <div id="auth-forms-box">
+                <div class="auth-tabs">
+                  <button class="auth-tab active" data-auth="login">Sign In</button>
+                  <button class="auth-tab" data-auth="register">Create Free Account</button>
+                </div>
+                <form id="login-form">
+                  <label class="field-label">Email</label>
+                  <input class="input" id="login-email" type="email" required placeholder="you@example.com" />
+                  <label class="field-label">Password</label>
+                  <input class="input" id="login-password" type="password" required placeholder="••••••••" />
+                  <button type="submit" class="btn btn-primary btn-full">Sign In</button>
+                </form>
+                <form id="register-form" class="hidden">
+                  <label class="field-label">Full Name</label>
+                  <input class="input" id="reg-name" required placeholder="Alex Rivera" />
+                  <label class="field-label">Email</label>
+                  <input class="input" id="reg-email" type="email" required placeholder="you@example.com" />
+                  <label class="field-label">Password (min 6 chars)</label>
+                  <input class="input" id="reg-password" type="password" minlength="6" required placeholder="••••••••" />
+                  <button type="submit" class="btn btn-primary btn-full">Create Public Account</button>
+                </form>
+              </div>
+            </div>
+
+            <div class="panel premier-panel">
+              <div class="premier-ribbon">ENHANCEMENT SUBSCRIPTION • $10 / MONTH</div>
+              <h3>Premier Full Context</h3>
+              <p class="premier-sub">Unlock the complete engine across both Web Studio and macOS / Windows / Linux Desktop Apps.</p>
+              <ul class="premier-features">
+                <li>✓ <strong>15,000-character Full Context</strong> per video (50× Free tier)</li>
+                <li>✓ <strong>AI Script &amp; Persona Enhancer</strong> + unlimited Context Vaults</li>
+                <li>✓ <strong>Unlimited Avatars &amp; 1080p HD</strong> with zero watermark</li>
+                <li>✓ <strong>Universal License Key</strong> for Desktop App sync</li>
+              </ul>
+
+              <div id="subscribe-box">
+                <button class="btn btn-premier btn-full" id="open-checkout-btn">Subscribe to Premier — $10/mo →</button>
+              </div>
+
+              <div id="active-sub-box" class="hidden">
+                <div class="active-banner">✓ Premier Full Context is Active ($10/month)</div>
+                <button class="btn btn-outline btn-sm" id="cancel-sub-btn">Cancel Subscription</button>
+              </div>
+
+              <hr class="divider" />
+              <label class="field-label">Have a Premier License Key? Sync Here</label>
+              <div class="license-row">
+                <input class="input" id="sync-license-input" placeholder="SKAI-PREMIER-XXXX-XXXX-XXXX" />
+                <button class="btn btn-outline btn-sm" id="sync-license-btn">Activate</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Upgrade / $10 Checkout Modal -->
+  <div class="modal-backdrop hidden" id="checkout-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <span class="premier-ribbon">PREMIER ENHANCEMENT</span>
+          <h3>Unlock Full Context — $10 / month</h3>
+        </div>
+        <button class="modal-close" id="close-checkout-btn">&times;</button>
+      </div>
+      <p class="modal-desc" id="checkout-reason">
+        Upgrade your account to unlock 15,000-char scripts, persistent Persona Context Vaults, AI Script Enhancement, 1080p HD renders, and Desktop App Sync.
+      </p>
+      <form id="checkout-form">
+        <label class="field-label">Cardholder Name</label>
+        <input class="input" id="chk-name" required value="Premier Creator" />
+        <label class="field-label">Card Number (Stripe Checkout or Instant Test)</label>
+        <input class="input" id="chk-card" required value="4242 4242 4242 4242" maxlength="19" />
+        <div class="field-row">
+          <div>
+            <label class="field-label">Expiry</label>
+            <input class="input" id="chk-exp" required value="12/28" maxlength="5" />
+          </div>
+          <div>
+            <label class="field-label">CVC</label>
+            <input class="input" id="chk-cvc" required value="424" maxlength="4" />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-premier btn-full">Pay $10.00 / month &amp; Unlock Full Context</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script src="studio.js"></script>
+</body>
+</html>

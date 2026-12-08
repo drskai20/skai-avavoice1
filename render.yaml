@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: skai-avatar-premier
+    runtime: docker
+    plan: starter
+    autoDeploy: true
+    healthCheckPath: /api/health
+    disk:
+      name: skai-premier-data
+      mountPath: /data
+      sizeGB: 10
+    envVars:
+      - key: SKAI_SECRET_KEY
+        generateValue: true
+      - key: PUBLIC_URL
+        value: https://skai-avatar-premier.onrender.com
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: STRIPE_PRICE_ID_PREMIER
+        sync: false

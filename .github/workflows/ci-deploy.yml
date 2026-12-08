@@ -1,0 +1,54 @@
+name: CI & Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install server test dependencies
+        run: pip install -r server/requirements.txt
+
+      - name: Run Premier API & billing test suite
+        run: python -m unittest server.test_premier_api -v
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify JavaScript & Edge Worker syntax
+        run: |
+          node --check website/app.js
+          node --check website/studio.js
+          node --check sdk/skai-avatar-sdk.js
+          node --check cloudflare-worker/src/worker.js
+          node --check src/main/config/config.js
+          node --check src/renderer/src/utils/const.js
+          node --check src/renderer/src/stores/user.js
+
+  deploy-cloudflare:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && vars.ENABLE_CF_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Deploy Cloudflare Worker + D1 Assets
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          workingDirectory: cloudflare-worker

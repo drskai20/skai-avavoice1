@@ -1,0 +1,17 @@
+node_modules
+dist
+out
+.idea
+.DS_Store
+*.log*
+.env
+.env.local
+.wrangler
+cloudflare-worker/.wrangler
+server_data
+*.db
+*.db-wal
+*.db-shm
+__pycache__
+*.pyc
+.venv

@@ -1,0 +1,23 @@
+services:
+  skai-premier-web:
+    build: .
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      - PORT=8080
+      - PUBLIC_URL=${PUBLIC_URL:-http://localhost:8080}
+      - SKAI_SECRET_KEY=${SKAI_SECRET_KEY:-change-this-production-secret}
+      - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}
+      - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}
+      - STRIPE_PRICE_ID_PREMIER=${STRIPE_PRICE_ID_PREMIER:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - ASR_URL=${ASR_URL:-http://host.docker.internal:10095}
+      - TTS_URL=${TTS_URL:-http://host.docker.internal:18180}
+      - VIDEO_URL=${VIDEO_URL:-http://host.docker.internal:8383}
+    volumes:
+      - skai_premier_data:/data
+    restart: unless-stopped
+
+volumes:
+  skai_premier_data:
