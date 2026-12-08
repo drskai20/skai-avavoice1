@@ -375,7 +375,30 @@ export default {
       if (!user) return json({ code: 401, msg: "Authentication required" }, 401);
 
       if (path === "/api/auth/me" && request.method === "GET") {
-        return json({ code: 0, user });
+        const nowDate = new Date();
+        const monthStart = Math.floor(
+          Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth(), 1) / 1000
+        );
+        const [rendersRow, avatarsRow, contextsRow] = await Promise.all([
+          env.DB.prepare("SELECT COUNT(*) AS cnt FROM videos WHERE user_id = ? AND created_at >= ?")
+            .bind(user.id, monthStart)
+            .first(),
+          env.DB.prepare("SELECT COUNT(*) AS cnt FROM avatars WHERE user_id = ?")
+            .bind(user.id)
+            .first(),
+          env.DB.prepare("SELECT COUNT(*) AS cnt FROM contexts WHERE user_id = ?")
+            .bind(user.id)
+            .first(),
+        ]);
+        return json({
+          code: 0,
+          user,
+          usage: {
+            renders_this_month: rendersRow?.cnt || 0,
+            avatars_count: avatarsRow?.cnt || 0,
+            contexts_count: contextsRow?.cnt || 0,
+          },
+        });
       }
 
       if (path === "/api/billing/create-checkout-session" && request.method === "POST") {
@@ -417,13 +440,28 @@ export default {
       }
 
       if (path === "/api/billing/cancel" && request.method === "POST") {
+        const now = Math.floor(Date.now() / 1000);
         await env.DB.prepare(
           "UPDATE users SET plan = 'free', subscription_status = 'cancelled' WHERE id = ?"
         )
           .bind(user.id)
           .run();
+        await env.DB.prepare(
+          "INSERT INTO billing_events (user_id, event_type, amount_cents, currency, reference, created_at) VALUES (?, 'subscription_cancelled', 0, 'usd', 'User cancelled', ?)"
+        )
+          .bind(user.id, now)
+          .run();
         const row = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(user.id).first();
         return json({ code: 0, msg: "Subscription cancelled.", user: serializeUser(row) });
+      }
+
+      if (path === "/api/billing/history" && request.method === "GET") {
+        const rows = await env.DB.prepare(
+          "SELECT * FROM billing_events WHERE user_id = ? ORDER BY id DESC LIMIT 20"
+        )
+          .bind(user.id)
+          .all();
+        return json({ code: 0, events: rows.results || [] });
       }
 
       if (path === "/api/contexts" && request.method === "GET") {
@@ -474,6 +512,51 @@ export default {
           .bind(res.meta.last_row_id)
           .first();
         return json({ code: 0, context: ctxRow });
+      }
+
+      const contextIdMatch = path.match(/^\/api\/contexts\/(\d+)$/);
+      if (contextIdMatch) {
+        const ctxId = Number(contextIdMatch[1]);
+        const existingCtx = await env.DB.prepare(
+          "SELECT * FROM contexts WHERE id = ? AND user_id = ?"
+        )
+          .bind(ctxId, user.id)
+          .first();
+        if (!existingCtx) return json({ code: 404, msg: "Context vault not found" }, 404);
+
+        if (request.method === "PUT") {
+          const body = await request.json().catch(() => ({}));
+          const now = Math.floor(Date.now() / 1000);
+          await env.DB.prepare(
+            `UPDATE contexts
+             SET title = ?, persona = ?, audience = ?, tone = ?, system_prompt = ?, glossary = ?, memory_notes = ?, updated_at = ?
+             WHERE id = ? AND user_id = ?`
+          )
+            .bind(
+              body.title ?? existingCtx.title,
+              body.persona ?? existingCtx.persona,
+              body.audience ?? existingCtx.audience,
+              body.tone ?? existingCtx.tone,
+              body.system_prompt ?? existingCtx.system_prompt,
+              body.glossary ?? existingCtx.glossary,
+              body.memory_notes ?? existingCtx.memory_notes,
+              now,
+              ctxId,
+              user.id
+            )
+            .run();
+          const updated = await env.DB.prepare("SELECT * FROM contexts WHERE id = ?")
+            .bind(ctxId)
+            .first();
+          return json({ code: 0, context: updated });
+        }
+
+        if (request.method === "DELETE") {
+          await env.DB.prepare("DELETE FROM contexts WHERE id = ? AND user_id = ?")
+            .bind(ctxId, user.id)
+            .run();
+          return json({ code: 0 });
+        }
       }
 
       if (path === "/api/context/enhance" && request.method === "POST") {
@@ -531,24 +614,27 @@ export default {
         let name = "";
         let role = "Custom Digital Twin";
         let voiceLang = "en";
+        let thumbnailUrl = "";
         const ct = request.headers.get("Content-Type") || "";
         if (ct.includes("multipart/form-data")) {
           const form = await request.formData();
           name = String(form.get("name") || "").trim();
           role = String(form.get("role") || role).trim();
           voiceLang = String(form.get("voice_lang") || voiceLang).trim();
+          thumbnailUrl = String(form.get("thumbnail_url") || "").slice(0, 120000);
         } else {
           const body = await request.json().catch(() => ({}));
           name = (body.name || "").trim();
           role = (body.role || role).trim();
           voiceLang = (body.voice_lang || voiceLang).trim();
+          thumbnailUrl = String(body.thumbnail_url || "").slice(0, 120000);
         }
         if (!name) return json({ code: 400, msg: "Avatar name required" }, 400);
         const now = Math.floor(Date.now() / 1000);
         const res = await env.DB.prepare(
-          "INSERT INTO avatars (user_id, name, role, voice_lang, accent_color, is_preset, created_at) VALUES (?, ?, ?, ?, '#4f46e5', 0, ?)"
+          "INSERT INTO avatars (user_id, name, role, voice_lang, accent_color, thumbnail_url, is_preset, created_at) VALUES (?, ?, ?, ?, '#4f46e5', ?, 0, ?)"
         )
-          .bind(user.id, name, role, voiceLang, now)
+          .bind(user.id, name, role, voiceLang, thumbnailUrl, now)
           .run();
         const av = await env.DB.prepare("SELECT * FROM avatars WHERE id = ?")
           .bind(res.meta.last_row_id)
@@ -556,9 +642,24 @@ export default {
         return json({ code: 0, avatar: av });
       }
 
+      const avatarIdMatch = path.match(/^\/api\/avatars\/(\d+)$/);
+      if (avatarIdMatch && request.method === "DELETE") {
+        const avId = Number(avatarIdMatch[1]);
+        const existingAv = await env.DB.prepare(
+          "SELECT id FROM avatars WHERE id = ? AND user_id = ? AND is_preset = 0"
+        )
+          .bind(avId, user.id)
+          .first();
+        if (!existingAv) return json({ code: 404, msg: "Custom avatar not found" }, 404);
+        await env.DB.prepare("DELETE FROM avatars WHERE id = ? AND user_id = ?")
+          .bind(avId, user.id)
+          .run();
+        return json({ code: 0 });
+      }
+
       if (path === "/api/videos" && request.method === "GET") {
         const rows = await env.DB.prepare(
-          `SELECT v.*, a.name AS avatar_name, a.accent_color AS avatar_color
+          `SELECT v.*, a.name AS avatar_name, a.accent_color AS avatar_color, a.thumbnail_url AS avatar_thumb
            FROM videos v LEFT JOIN avatars a ON v.avatar_id = a.id
            WHERE v.user_id = ? ORDER BY v.id DESC`
         )
@@ -581,29 +682,79 @@ export default {
             403
           );
         }
+        const nowDate = new Date();
+        const monthStart = Math.floor(
+          Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth(), 1) / 1000
+        );
+        const rendersRow = await env.DB.prepare(
+          "SELECT COUNT(*) AS cnt FROM videos WHERE user_id = ? AND created_at >= ?"
+        )
+          .bind(user.id, monthStart)
+          .first();
+        if ((rendersRow?.cnt || 0) >= user.entitlements.max_renders_per_month) {
+          return json(
+            {
+              code: 403,
+              upgrade_required: true,
+              msg: `Monthly render limit (${user.entitlements.max_renders_per_month}) reached on Public Starter. Upgrade to Premier ($10/mo) for unlimited 1080p HD renders.`,
+            },
+            403
+          );
+        }
+
         const now = Math.floor(Date.now() / 1000);
+        const estDuration = Math.max(3, Number((script.split(/\s+/).length * 0.45).toFixed(1)));
         const res = await env.DB.prepare(
-          `INSERT INTO videos (user_id, avatar_id, context_id, title, script_text, language, quality, watermarked, status, progress, message, job_code, char_count, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'success', 100, 'Ready in Edge Studio', ?, ?, ?)`
+          `INSERT INTO videos (user_id, avatar_id, context_id, title, script_text, language, quality, watermarked, status, progress, message, job_code, duration_sec, char_count, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'success', 100, 'Synthesized in Premier Studio', ?, ?, ?, ?)`
         )
           .bind(
             user.id,
             body.avatar_id || 1,
             body.context_id || null,
-            (body.title || "Avatar Video").trim(),
+            (body.title || "Avatar Video").trim() || "Avatar Video",
             script,
             body.language || "en",
             user.entitlements.resolution,
             user.entitlements.watermark ? 1 : 0,
             crypto.randomUUID(),
+            estDuration,
             script.length,
             now
           )
           .run();
-        const video = await env.DB.prepare("SELECT * FROM videos WHERE id = ?")
+        const video = await env.DB.prepare(
+          `SELECT v.*, a.name AS avatar_name, a.accent_color AS avatar_color, a.thumbnail_url AS avatar_thumb
+           FROM videos v LEFT JOIN avatars a ON v.avatar_id = a.id
+           WHERE v.id = ?`
+        )
           .bind(res.meta.last_row_id)
           .first();
         return json({ code: 0, video });
+      }
+
+      const videoIdMatch = path.match(/^\/api\/videos\/(\d+)$/);
+      if (videoIdMatch) {
+        const videoId = Number(videoIdMatch[1]);
+        const existingVid = await env.DB.prepare(
+          `SELECT v.*, a.name AS avatar_name, a.accent_color AS avatar_color
+           FROM videos v LEFT JOIN avatars a ON v.avatar_id = a.id
+           WHERE v.id = ? AND v.user_id = ?`
+        )
+          .bind(videoId, user.id)
+          .first();
+        if (!existingVid) return json({ code: 404, msg: "Video not found" }, 404);
+
+        if (request.method === "GET") {
+          return json({ code: 0, video: existingVid });
+        }
+
+        if (request.method === "DELETE") {
+          await env.DB.prepare("DELETE FROM videos WHERE id = ? AND user_id = ?")
+            .bind(videoId, user.id)
+            .run();
+          return json({ code: 0 });
+        }
       }
 
       return json({ code: 404, msg: "API endpoint not found" }, 404);

@@ -205,11 +205,58 @@ body {
   gap: 10px;
 }
 .stage-avatar-circle {
-  width: 88px; height: 88px; border-radius: 50%;
+  width: 96px; height: 96px; border-radius: 50%;
   background: linear-gradient(135deg, #6366f1, #06b6d4);
   display: flex; align-items: center; justify-content: center;
   font-size: 1.6rem; font-weight: 800; color: #fff;
   box-shadow: 0 0 0 8px rgba(99, 102, 241, 0.18);
+  overflow: hidden;
+}
+.stage-avatar-circle img, .avatar-dot img {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+}
+.avatar-dot { overflow: hidden; }
+.stage-avatar-circle.speaking {
+  animation: pulseRing 0.9s infinite ease-in-out;
+}
+@keyframes pulseRing {
+  0%, 100% { box-shadow: 0 0 0 6px rgba(99, 102, 241, 0.25); transform: scale(1); }
+  50% { box-shadow: 0 0 0 14px rgba(6, 182, 212, 0.45); transform: scale(1.04); }
+}
+.stage-wave {
+  display: flex; gap: 4px; align-items: center; height: 18px;
+}
+.stage-wave span {
+  width: 4px; height: 10px; border-radius: 4px; background: #38bdf8;
+  animation: waveBar 0.7s infinite ease-in-out;
+}
+.stage-wave span:nth-child(2) { animation-delay: 0.1s; height: 16px; }
+.stage-wave span:nth-child(3) { animation-delay: 0.2s; height: 18px; }
+.stage-wave span:nth-child(4) { animation-delay: 0.3s; height: 14px; }
+.stage-wave span:nth-child(5) { animation-delay: 0.4s; height: 10px; }
+@keyframes waveBar {
+  0%, 100% { transform: scaleY(0.45); }
+  50% { transform: scaleY(1.2); }
+}
+.render-progress {
+  background: #0b101d; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+}
+.render-progress-head {
+  display: flex; justify-content: space-between; font-size: 0.78rem; color: #cbd5e1; margin-bottom: 6px;
+}
+.progress-track {
+  height: 8px; background: rgba(255,255,255,0.08); border-radius: 999px; overflow: hidden;
+}
+.progress-fill {
+  height: 100%; background: linear-gradient(90deg, #6366f1, #06b6d4); transition: width 0.15s ease;
+}
+.billing-history {
+  display: flex; flex-direction: column; gap: 6px; font-size: 0.78rem; color: var(--muted);
+  max-height: 140px; overflow-y: auto;
+}
+.billing-row {
+  display: flex; justify-content: space-between; padding: 6px 8px;
+  background: #0b101d; border: 1px solid var(--border); border-radius: 8px;
 }
 .stage-context-chip {
   font-size: 0.75rem;

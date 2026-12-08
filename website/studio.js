@@ -8,11 +8,16 @@
   const state = {
     token: localStorage.getItem(TOKEN_KEY) || '',
     user: null,
+    usage: { renders_this_month: 0, avatars_count: 0, contexts_count: 0 },
     avatars: [],
     contexts: [],
     videos: [],
+    billingEvents: [],
+    videoUrls: {},
     selectedAvatarId: null,
     selectedContextId: null,
+    speaking: false,
+    rendering: false,
     pollTimer: null,
   };
 
@@ -47,6 +52,7 @@
       try {
         const me = await api('/api/auth/me');
         state.user = me.user;
+        if (me.usage) state.usage = me.usage;
         return;
       } catch (_) {
         state.token = '';
@@ -56,7 +62,16 @@
     const guest = await api('/api/auth/guest', { method: 'POST' });
     state.token = guest.token;
     state.user = guest.user;
+    state.usage = { renders_this_month: 0, avatars_count: 0, contexts_count: 1 };
     localStorage.setItem(TOKEN_KEY, state.token);
+  }
+
+  async function refreshMe() {
+    if (!state.token) return;
+    const me = await api('/api/auth/me');
+    state.user = me.user;
+    if (me.usage) state.usage = me.usage;
+    renderHeaderAndPlan();
   }
 
   function isPremier() {
@@ -75,6 +90,7 @@
       v.classList.toggle('active', v.id === `view-${viewName}`);
     });
     if (viewName === 'works') loadVideos();
+    if (viewName === 'account') loadBillingHistory();
   }
 
   function openCheckoutModal(reasonText) {
@@ -92,15 +108,23 @@
     const u = state.user;
     if (!u) return;
     const premier = isPremier();
+    const maxRenders = u.entitlements?.max_renders_per_month || 3;
+    const usedRenders = state.usage?.renders_this_month || 0;
+
     const badge = document.getElementById('plan-badge');
     const topUpgrade = document.getElementById('top-upgrade-btn');
     const sideCard = document.getElementById('side-premier-card');
     const accountChip = document.getElementById('account-chip');
     const qualityTag = document.getElementById('quality-tag');
     const enhanceHint = document.getElementById('enhance-hint');
+    const rendersPill = document.getElementById('renders-pill');
 
     badge.textContent = premier ? 'PREMIER FULL CONTEXT • $10/mo' : 'Public Starter (Free)';
     badge.classList.toggle('premier', premier);
+
+    rendersPill.textContent = premier
+      ? `Renders: ${usedRenders} (Unlimited)`
+      : `Renders: ${usedRenders} / ${maxRenders}`;
 
     topUpgrade.textContent = premier ? 'Premier Active ✓' : 'Upgrade • $10/mo';
     if (sideCard) sideCard.classList.toggle('hidden', premier);
@@ -110,13 +134,13 @@
       ? 'Full Context active (up to 15,000 chars + Persona Memory)'
       : 'Premier ($10/mo) unlocks 15,000 chars + AI polish';
 
-    // Account panel
     document.getElementById('account-logged-in-box').classList.toggle('hidden', !!u.is_guest);
     document.getElementById('auth-forms-box').classList.toggle('hidden', !u.is_guest);
     document.getElementById('acc-name').textContent = u.name;
     document.getElementById('acc-email').textContent = u.email;
     document.getElementById('acc-plan').textContent = premier ? 'Premier Full Context ($10/mo)' : 'Public Starter (Free)';
     document.getElementById('acc-limit').textContent = `${maxChars().toLocaleString()} chars`;
+    document.getElementById('acc-renders').textContent = premier ? `${usedRenders} (Unlimited)` : `${usedRenders} / ${maxRenders}`;
     document.getElementById('acc-license').textContent = u.license_key || 'Subscribe to generate Premier key';
     document.getElementById('license-box').classList.toggle('hidden', !premier);
     document.getElementById('subscribe-box').classList.toggle('hidden', premier);
@@ -140,6 +164,14 @@
     }
   }
 
+  function avatarBadgeHtml(av) {
+    if (av.thumbnail_url) {
+      return `<img src="${av.thumbnail_url}" alt="${av.name}" />`;
+    }
+    const initials = (av.name || 'AV').split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+    return initials;
+  }
+
   function renderAvatars() {
     const studioList = document.getElementById('studio-avatar-list');
     const grid = document.getElementById('avatar-grid');
@@ -151,11 +183,10 @@
     grid.innerHTML = '';
 
     state.avatars.forEach((av) => {
-      const initials = av.name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
       const item = document.createElement('div');
       item.className = `avatar-item ${av.id === state.selectedAvatarId ? 'active' : ''}`;
       item.innerHTML = `
-        <div class="avatar-dot" style="background:${av.accent_color || '#6366f1'}">${initials}</div>
+        <div class="avatar-dot" style="background:${av.accent_color || '#6366f1'}">${avatarBadgeHtml(av)}</div>
         <div class="avatar-item-meta">
           <div class="avatar-item-name">${av.name}</div>
           <div class="avatar-item-role">${av.role || 'Presenter'} • ${av.voice_lang}</div>
@@ -171,22 +202,43 @@
       const card = document.createElement('div');
       card.className = 'avatar-card';
       card.innerHTML = `
-        <div class="avatar-dot" style="background:${av.accent_color || '#6366f1'}">${initials}</div>
+        <div class="avatar-dot" style="background:${av.accent_color || '#6366f1'}">${avatarBadgeHtml(av)}</div>
         <strong>${av.name}</strong>
         <p style="font-size:0.8rem;color:#94a3b8">${av.role || 'Custom Avatar'}</p>
         <span class="work-status">${av.is_preset ? 'Premier Preset' : 'Custom'} • ${av.voice_lang}</span>
       `;
+
+      const row = document.createElement('div');
+      row.className = 'btn-row';
+      const useBtn = document.createElement('button');
+      useBtn.className = 'btn btn-primary btn-sm';
+      useBtn.type = 'button';
+      useBtn.textContent = 'Use in Studio';
+      useBtn.onclick = () => {
+        state.selectedAvatarId = av.id;
+        renderAvatars();
+        switchView('studio');
+      };
+      row.appendChild(useBtn);
+
       if (!av.is_preset) {
         const del = document.createElement('button');
         del.className = 'btn btn-outline btn-sm';
+        del.type = 'button';
         del.textContent = 'Delete';
         del.onclick = async () => {
-          await api(`/api/avatars/${av.id}`, { method: 'DELETE' });
-          await loadAvatars();
-          toast('Avatar removed');
+          try {
+            await api(`/api/avatars/${av.id}`, { method: 'DELETE' });
+            if (state.selectedAvatarId === av.id) state.selectedAvatarId = null;
+            await loadAvatars();
+            toast('Avatar removed');
+          } catch (err) {
+            toast(err.message);
+          }
         };
-        card.appendChild(del);
+        row.appendChild(del);
       }
+      card.appendChild(row);
       grid.appendChild(card);
     });
 
@@ -196,8 +248,9 @@
   function updateStage() {
     const av = state.avatars.find((a) => a.id === state.selectedAvatarId) || state.avatars[0];
     if (!av) return;
-    const initials = av.name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-    document.getElementById('stage-avatar-circle').textContent = initials;
+    const circle = document.getElementById('stage-avatar-circle');
+    circle.innerHTML = avatarBadgeHtml(av);
+    circle.style.background = av.accent_color || 'linear-gradient(135deg, #6366f1, #06b6d4)';
     document.getElementById('stage-avatar-name').textContent = av.name;
     document.getElementById('stage-avatar-role').textContent = av.role || '';
     const ctx = state.contexts.find((c) => String(c.id) === String(state.selectedContextId));
@@ -252,41 +305,137 @@
     document.getElementById('ctx-glossary').value = ctx ? ctx.glossary : '';
     document.getElementById('ctx-memory').value = ctx ? ctx.memory_notes : '';
     document.getElementById('context-form-title').textContent = ctx ? 'Edit Context Vault' : 'Create Context Vault';
+    const delBtn = document.getElementById('delete-context-btn');
+    if (delBtn) delBtn.classList.toggle('hidden', !ctx || state.contexts.length <= 1);
   }
 
-  function renderVideos() {
+  async function resolveVideoUrl(v) {
+    if (v.output_url && (v.output_url.endsWith('.mp4') || v.output_url.endsWith('.webm'))) {
+      return v.output_url;
+    }
+    if (state.videoUrls[v.id]) return state.videoUrls[v.id];
+    if (window.SkaiAvatarEngine) {
+      const blob = await window.SkaiAvatarEngine.getVideoBlob(v.id);
+      if (blob) {
+        state.videoUrls[v.id] = URL.createObjectURL(blob);
+        return state.videoUrls[v.id];
+      }
+    }
+    return '';
+  }
+
+  async function renderVideos() {
     const grid = document.getElementById('works-grid');
     if (!state.videos.length) {
-      grid.innerHTML = '<div class="panel"><p style="color:#94a3b8">No generated videos yet. Go to Video Studio to render your first avatar clip.</p></div>';
+      grid.innerHTML = '<div class="panel"><p style="color:#94a3b8">No generated videos yet. Go to Video Studio to render your first talking-head avatar clip.</p></div>';
       return;
     }
     grid.innerHTML = '';
-    state.videos.forEach((v) => {
+
+    for (const v of state.videos) {
+      const mediaUrl = await resolveVideoUrl(v);
       const card = document.createElement('div');
       card.className = 'work-card';
-      const isMp4 = v.output_url && v.output_url.endsWith('.mp4');
+      const av = state.avatars.find((a) => a.id === v.avatar_id) || { name: v.avatar_name, thumbnail_url: v.avatar_thumb, accent_color: v.avatar_color };
+
       card.innerHTML = `
         <div class="panel-header">
           <strong>${v.title}</strong>
           <span class="work-status ${v.status}">${v.status.toUpperCase()} (${v.progress}%)</span>
         </div>
         <div class="work-preview">
-          ${v.status === 'success' && isMp4
-            ? `<video controls src="${v.output_url}"></video>`
+          ${mediaUrl
+            ? `<video controls playsinline src="${mediaUrl}"></video>`
             : `<div style="padding:16px;text-align:center;color:#94a3b8;font-size:0.84rem">${v.avatar_name || 'Avatar'} • ${v.quality} • ${v.char_count} chars<br/>${v.message || ''}</div>`}
         </div>
         <p style="font-size:0.8rem;color:#94a3b8">${v.script_text.slice(0, 120)}${v.script_text.length > 120 ? '...' : ''}</p>
-        <div class="btn-row">
-          ${isMp4 ? `<a class="btn btn-primary btn-sm" href="${v.output_url}" download>Download MP4</a>` : ''}
-          <button class="btn btn-outline btn-sm del-video">Delete</button>
-        </div>
+        <div class="btn-row"></div>
       `;
-      card.querySelector('.del-video').onclick = async () => {
-        await api(`/api/videos/${v.id}`, { method: 'DELETE' });
-        await loadVideos();
-        toast('Video deleted');
+
+      const btnRow = card.querySelector('.btn-row');
+
+      const speakBtn = document.createElement('button');
+      speakBtn.className = 'btn btn-outline btn-sm';
+      speakBtn.type = 'button';
+      speakBtn.textContent = '🔊 Speak Voiceover';
+      speakBtn.onclick = () => {
+        const videoEl = card.querySelector('video');
+        if (videoEl) {
+          videoEl.currentTime = 0;
+          videoEl.play().catch(() => {});
+        }
+        window.SkaiAvatarEngine?.speakScript(v.script_text, v.language || 'en');
       };
+      btnRow.appendChild(speakBtn);
+
+      if (mediaUrl) {
+        const dl = document.createElement('a');
+        dl.className = 'btn btn-primary btn-sm';
+        dl.href = mediaUrl;
+        dl.download = `${(v.title || 'skai_avatar').replace(/[^a-z0-9_-]+/gi, '_')}.webm`;
+        dl.textContent = 'Download Video';
+        btnRow.appendChild(dl);
+      } else {
+        const renderNowBtn = document.createElement('button');
+        renderNowBtn.className = 'btn btn-primary btn-sm';
+        renderNowBtn.type = 'button';
+        renderNowBtn.textContent = 'Render Playable Video';
+        renderNowBtn.onclick = async () => {
+          renderNowBtn.disabled = true;
+          renderNowBtn.textContent = 'Rendering...';
+          try {
+            const res = await window.SkaiAvatarEngine.synthesizeTalkingAvatarVideo({
+              video: v,
+              avatar: av,
+              isPremier: !v.watermarked,
+            });
+            if (res.url) state.videoUrls[v.id] = res.url;
+            await renderVideos();
+            toast('Playable avatar video ready!');
+          } catch (err) {
+            toast(err.message || 'Render failed');
+            renderNowBtn.disabled = false;
+            renderNowBtn.textContent = 'Render Playable Video';
+          }
+        };
+        btnRow.appendChild(renderNowBtn);
+      }
+
+      const delBtn = document.createElement('button');
+      delBtn.className = 'btn btn-outline btn-sm';
+      delBtn.type = 'button';
+      delBtn.textContent = 'Delete';
+      delBtn.onclick = async () => {
+        try {
+          await api(`/api/videos/${v.id}`, { method: 'DELETE' });
+          await window.SkaiAvatarEngine?.deleteVideoBlob(v.id);
+          delete state.videoUrls[v.id];
+          await Promise.all([loadVideos(), refreshMe()]);
+          toast('Video deleted');
+        } catch (err) {
+          toast(err.message);
+        }
+      };
+      btnRow.appendChild(delBtn);
+
       grid.appendChild(card);
+    }
+  }
+
+  function renderBillingHistory() {
+    const box = document.getElementById('billing-history-list');
+    if (!box) return;
+    if (!state.billingEvents.length) {
+      box.textContent = 'No billing events yet.';
+      return;
+    }
+    box.innerHTML = '';
+    state.billingEvents.forEach((ev) => {
+      const row = document.createElement('div');
+      row.className = 'billing-row';
+      const amt = ev.amount_cents ? `$${(ev.amount_cents / 100).toFixed(2)}` : '$0.00';
+      row.innerHTML = `<span>${ev.reference || ev.event_type}</span><strong>${amt}</strong>`;
+      box.appendChild(row);
     });
   }
 
@@ -305,12 +454,20 @@
   async function loadVideos() {
     const res = await api('/api/videos');
     state.videos = res.videos || [];
-    renderVideos();
+    await renderVideos();
     const hasActive = state.videos.some((v) => v.status === 'waiting' || v.status === 'pending');
     clearTimeout(state.pollTimer);
     if (hasActive) {
       state.pollTimer = setTimeout(loadVideos, 1500);
     }
+  }
+
+  async function loadBillingHistory() {
+    try {
+      const res = await api('/api/billing/history');
+      state.billingEvents = res.events || [];
+      renderBillingHistory();
+    } catch (_) {}
   }
 
   function bindEvents() {
@@ -334,6 +491,36 @@
     document.getElementById('studio-context-select').addEventListener('change', (e) => {
       state.selectedContextId = e.target.value;
       updateStage();
+    });
+
+    // Audition Voice button
+    document.getElementById('audition-btn').addEventListener('click', () => {
+      const btn = document.getElementById('audition-btn');
+      const circle = document.getElementById('stage-avatar-circle');
+      const wave = document.getElementById('stage-wave');
+      if (state.speaking) {
+        window.SkaiAvatarEngine?.stopSpeaking();
+        state.speaking = false;
+        btn.textContent = '🔊 Audition Voice';
+        circle.classList.remove('speaking');
+        wave.classList.add('hidden');
+        return;
+      }
+      const script = document.getElementById('script-input').value.trim();
+      if (!script) return toast('Enter script text first to audition voice.');
+      const lang = document.getElementById('studio-lang-select').value;
+      state.speaking = true;
+      btn.textContent = '⏹ Stop Voice';
+      circle.classList.add('speaking');
+      wave.classList.remove('hidden');
+      window.SkaiAvatarEngine?.speakScript(script, lang, {
+        onEnd: () => {
+          state.speaking = false;
+          btn.textContent = '🔊 Audition Voice';
+          circle.classList.remove('speaking');
+          wave.classList.add('hidden');
+        },
+      });
     });
 
     // AI Full Context Enhancer
@@ -362,13 +549,26 @@
       }
     });
 
-    // Synthesize Video
+    // Synthesize Video (API + Real Talking-Head Video Render)
     document.getElementById('synthesize-btn').addEventListener('click', async () => {
+      if (state.rendering) return;
       const script = document.getElementById('script-input').value.trim();
-      const title = document.getElementById('video-title').value.trim();
+      const title = document.getElementById('video-title').value.trim() || 'Premier Avatar Video';
       const language = document.getElementById('studio-lang-select').value;
+      if (!script) return toast('Please enter a script before generating.');
+
+      const btn = document.getElementById('synthesize-btn');
+      const progBox = document.getElementById('render-progress-box');
+      const progPct = document.getElementById('render-progress-pct');
+      const progFill = document.getElementById('render-progress-fill');
+      const progLabel = document.getElementById('render-progress-label');
+
+      state.rendering = true;
+      btn.disabled = true;
+      btn.textContent = 'Synthesizing Avatar Video...';
+
       try {
-        await api('/api/videos', {
+        const res = await api('/api/videos', {
           method: 'POST',
           body: JSON.stringify({
             title,
@@ -378,7 +578,31 @@
             language,
           }),
         });
-        toast('Video submitted to synthesis queue!');
+        const video = res.video;
+        const avatar = state.avatars.find((a) => a.id === state.selectedAvatarId) || state.avatars[0];
+
+        progBox.classList.remove('hidden');
+        progLabel.textContent = `Rendering ${video.quality} lip-sync video...`;
+        progPct.textContent = '5%';
+        progFill.style.width = '5%';
+
+        if (window.SkaiAvatarEngine) {
+          const rendered = await window.SkaiAvatarEngine.synthesizeTalkingAvatarVideo({
+            video,
+            avatar,
+            isPremier: isPremier(),
+            onProgress: (pct) => {
+              progPct.textContent = `${pct}%`;
+              progFill.style.width = `${pct}%`;
+            },
+          });
+          if (rendered?.url) {
+            state.videoUrls[video.id] = rendered.url;
+          }
+        }
+
+        await Promise.all([loadVideos(), refreshMe()]);
+        toast('Talking-head avatar video generated!');
         switchView('works');
       } catch (err) {
         if (err.data?.upgrade_required) {
@@ -386,11 +610,29 @@
         } else {
           toast(err.message);
         }
+      } finally {
+        state.rendering = false;
+        btn.disabled = false;
+        btn.textContent = 'Generate Lip-Sync Video →';
+        progBox.classList.add('hidden');
       }
     });
 
-    // Context Vault form
+    // Context Vault form + delete
     document.getElementById('new-context-btn').addEventListener('click', () => fillContextForm(null));
+    document.getElementById('delete-context-btn').addEventListener('click', async () => {
+      const id = document.getElementById('ctx-id').value;
+      if (!id) return;
+      try {
+        await api(`/api/contexts/${id}`, { method: 'DELETE' });
+        state.selectedContextId = null;
+        await loadContexts();
+        toast('Context Vault deleted');
+      } catch (err) {
+        toast(err.message);
+      }
+    });
+
     document.getElementById('context-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const id = document.getElementById('ctx-id').value;
@@ -419,24 +661,34 @@
       }
     });
 
-    // Create Avatar form
+    // Create Avatar form (extracts real portrait/video frame thumbnail)
     document.getElementById('avatar-create-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const fd = new FormData();
-      fd.append('name', document.getElementById('avatar-name').value);
-      fd.append('role', document.getElementById('avatar-role').value);
-      fd.append('voice_lang', document.getElementById('avatar-lang').value);
-      const file = document.getElementById('avatar-file').files[0];
-      if (file) fd.append('file', file);
+      const btn = document.getElementById('create-avatar-btn');
+      btn.disabled = true;
       try {
+        const file = document.getElementById('avatar-file').files[0];
+        let thumbnailUrl = '';
+        if (file && window.SkaiAvatarEngine) {
+          thumbnailUrl = await window.SkaiAvatarEngine.extractAvatarThumbnail(file);
+        }
+        const fd = new FormData();
+        fd.append('name', document.getElementById('avatar-name').value);
+        fd.append('role', document.getElementById('avatar-role').value);
+        fd.append('voice_lang', document.getElementById('avatar-lang').value);
+        if (thumbnailUrl) fd.append('thumbnail_url', thumbnailUrl);
+        if (file) fd.append('file', file);
+
         const res = await api('/api/avatars', { method: 'POST', body: fd });
         state.selectedAvatarId = res.avatar.id;
         e.target.reset();
-        await loadAvatars();
+        await Promise.all([loadAvatars(), refreshMe()]);
         toast('Custom avatar created');
       } catch (err) {
         if (err.data?.upgrade_required) openCheckoutModal(err.message);
         else toast(err.message);
+      } finally {
+        btn.disabled = false;
       }
     });
 
@@ -519,6 +771,7 @@
         closeCheckoutModal();
         renderHeaderAndPlan();
         updateStage();
+        loadBillingHistory();
         toast(res.msg);
       } catch (err) {
         toast(err.message);
@@ -530,6 +783,7 @@
       state.user = res.user;
       renderHeaderAndPlan();
       updateStage();
+      loadBillingHistory();
       toast(res.msg);
     });
 
@@ -543,6 +797,7 @@
         state.user = res.user;
         renderHeaderAndPlan();
         updateStage();
+        loadBillingHistory();
         toast(res.msg);
       } catch (err) {
         toast(err.message);
@@ -559,8 +814,8 @@
   }
 
   async function refreshAll() {
-    renderHeaderAndPlan();
-    await Promise.all([loadAvatars(), loadContexts(), loadVideos()]);
+    await refreshMe();
+    await Promise.all([loadAvatars(), loadContexts(), loadVideos(), loadBillingHistory()]);
   }
 
   async function init() {

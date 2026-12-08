@@ -774,6 +774,7 @@ def api_create_avatar():
             name = (request.form.get("name") or "").strip()
             role = (request.form.get("role") or "Custom Digital Twin").strip()
             voice_lang = (request.form.get("voice_lang") or "en").strip()
+            thumbnail_url = (request.form.get("thumbnail_url") or "")[:120000]
             file = request.files.get("file")
             saved_path = ""
             if file and file.filename:
@@ -781,11 +782,14 @@ def api_create_avatar():
                 dest = UPLOAD_DIR / fname
                 file.save(str(dest))
                 saved_path = f"/api/media/{fname}"
+                if not thumbnail_url and file.mimetype.startswith("image/"):
+                    thumbnail_url = saved_path
         else:
             data = request.get_json(force=True, silent=True) or {}
             name = (data.get("name") or "").strip()
             role = (data.get("role") or "Custom Digital Twin").strip()
             voice_lang = (data.get("voice_lang") or "en").strip()
+            thumbnail_url = (data.get("thumbnail_url") or "")[:120000]
             saved_path = ""
 
         if not name:
@@ -797,7 +801,7 @@ def api_create_avatar():
             INSERT INTO avatars (user_id, name, role, voice_lang, accent_color, thumbnail_url, video_path, is_preset, created_at)
             VALUES (?, ?, ?, ?, '#4f46e5', ?, ?, 0, ?)
             """,
-            (user["id"], name, role, voice_lang, saved_path, saved_path, now),
+            (user["id"], name, role, voice_lang, thumbnail_url, saved_path, now),
         )
         row = conn.execute("SELECT * FROM avatars WHERE id = ?", (cur.lastrowid,)).fetchone()
 

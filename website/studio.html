@@ -21,6 +21,7 @@
         <span class="plan-badge" id="plan-badge">Public Starter</span>
       </div>
       <div class="topbar-right">
+        <div class="quota-pill" id="renders-pill">Renders: 0 / 3</div>
         <div class="quota-pill" id="quota-pill">Context: 0 / 300 chars</div>
         <button class="btn btn-premier btn-sm" id="top-upgrade-btn">Upgrade • $10/mo</button>
         <button class="btn btn-ghost btn-sm" id="account-chip">Guest</button>
@@ -67,10 +68,24 @@
               </div>
               <div class="stage-canvas" id="stage-canvas">
                 <div class="stage-avatar-circle" id="stage-avatar-circle">AV</div>
+                <div class="stage-wave hidden" id="stage-wave">
+                  <span></span><span></span><span></span><span></span><span></span>
+                </div>
                 <h4 id="stage-avatar-name">Aria Vance</h4>
                 <p id="stage-avatar-role">Executive Keynotes &amp; SaaS Demos</p>
                 <div class="stage-context-chip" id="stage-context-chip">Context: Basic (300 chars)</div>
               </div>
+
+              <div class="render-progress hidden" id="render-progress-box">
+                <div class="render-progress-head">
+                  <span id="render-progress-label">Rendering talking-head video...</span>
+                  <strong id="render-progress-pct">0%</strong>
+                </div>
+                <div class="progress-track">
+                  <div class="progress-fill" id="render-progress-fill" style="width:0%"></div>
+                </div>
+              </div>
+
               <div class="stage-meta">
                 <label class="field-label" for="video-title">Video Title</label>
                 <input id="video-title" class="input" type="text" placeholder="e.g., Q4 Product Launch Keynote" />
@@ -105,14 +120,17 @@
               </div>
 
               <label class="field-label" for="script-input">Spoken Script</label>
-              <textarea id="script-input" class="textarea" rows="9" placeholder="Write your avatar script or rough bullet notes, then click Enhance with Full Context..."></textarea>
+              <textarea id="script-input" class="textarea" rows="8" placeholder="Write your avatar script or rough bullet notes, then audition voice or enhance with Full Context..."></textarea>
 
               <div class="enhance-bar">
-                <button class="btn btn-outline btn-sm" id="enhance-btn">✨ Enhance with Full Context</button>
+                <div class="btn-row" style="margin-top:0">
+                  <button class="btn btn-outline btn-sm" id="audition-btn" type="button">🔊 Audition Voice</button>
+                  <button class="btn btn-outline btn-sm" id="enhance-btn" type="button">✨ Enhance with Full Context</button>
+                </div>
                 <span class="enhance-hint" id="enhance-hint">Premier ($10/mo) unlocks 15,000 chars + AI polish</span>
               </div>
 
-              <button class="btn btn-primary btn-full" id="synthesize-btn">Generate Lip-Sync Video →</button>
+              <button class="btn btn-primary btn-full" id="synthesize-btn" type="button">Generate Lip-Sync Video →</button>
             </div>
           </div>
         </section>
@@ -124,12 +142,15 @@
               <h2>Full Context Vault</h2>
               <p>Persistent persona, audience, glossary, and session memory applied to every generation.</p>
             </div>
-            <button class="btn btn-primary btn-sm" id="new-context-btn">+ New Context Vault</button>
+            <button class="btn btn-primary btn-sm" id="new-context-btn" type="button">+ New Context Vault</button>
           </div>
           <div class="context-layout">
             <div class="context-cards" id="context-list"></div>
             <form class="panel context-form" id="context-form">
-              <h3 id="context-form-title">Edit Context Profile</h3>
+              <div class="panel-header">
+                <h3 id="context-form-title">Edit Context Profile</h3>
+                <button class="btn btn-outline btn-sm hidden" id="delete-context-btn" type="button">Delete Vault</button>
+              </div>
               <input type="hidden" id="ctx-id" />
               <label class="field-label">Vault Name</label>
               <input class="input" id="ctx-title" required placeholder="e.g., SaaS Launch Keynote" />
@@ -161,7 +182,7 @@
           <div class="view-header">
             <div>
               <h2>Avatars &amp; Cloned Voices</h2>
-              <p>Use Premier studio presenters or upload your own avatar video.</p>
+              <p>Use Premier studio presenters or upload a photo/video to create your own avatar.</p>
             </div>
           </div>
           <div class="avatars-layout">
@@ -182,9 +203,9 @@
                 <option value="es">Spanish (es)</option>
                 <option value="ar">Arabic (ar)</option>
               </select>
-              <label class="field-label">Reference Video (Optional MP4/MOV)</label>
-              <input class="input" id="avatar-file" type="file" accept="video/mp4,video/quicktime" />
-              <button type="submit" class="btn btn-primary">Create Avatar</button>
+              <label class="field-label">Reference Portrait or Video (JPG/PNG/MP4/MOV)</label>
+              <input class="input" id="avatar-file" type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime" />
+              <button type="submit" class="btn btn-primary" id="create-avatar-btn">Create Avatar</button>
             </form>
             <div class="avatar-grid" id="avatar-grid"></div>
           </div>
@@ -195,9 +216,12 @@
           <div class="view-header">
             <div>
               <h2>My Generated Videos</h2>
-              <p>Real-time synthesis queue, playback preview, and HD downloads.</p>
+              <p>Play talking-head renders with voiceover, download clips, or manage your library.</p>
             </div>
-            <button class="btn btn-outline btn-sm" id="refresh-works-btn">Refresh</button>
+            <div class="btn-row" style="margin-top:0">
+              <button class="btn btn-primary btn-sm" data-jump="studio" type="button">+ New Video</button>
+              <button class="btn btn-outline btn-sm" id="refresh-works-btn" type="button">Refresh</button>
+            </div>
           </div>
           <div class="works-grid" id="works-grid"></div>
         </section>
@@ -212,22 +236,23 @@
                 <p class="kv"><span>Email</span><strong id="acc-email">—</strong></p>
                 <p class="kv"><span>Current Plan</span><strong id="acc-plan">Public Starter</strong></p>
                 <p class="kv"><span>Context Limit</span><strong id="acc-limit">300 chars</strong></p>
+                <p class="kv"><span>Monthly Renders</span><strong id="acc-renders">0 / 3</strong></p>
                 <div class="license-box" id="license-box">
                   <div class="field-label">Desktop App Sync License Key</div>
                   <div class="license-row">
                     <code id="acc-license">—</code>
-                    <button class="btn btn-outline btn-sm" id="copy-license-btn">Copy</button>
+                    <button class="btn btn-outline btn-sm" id="copy-license-btn" type="button">Copy</button>
                   </div>
                 </div>
                 <div class="btn-row">
-                  <button class="btn btn-outline btn-sm" id="switch-account-btn">Sign Out / Switch Account</button>
+                  <button class="btn btn-outline btn-sm" id="switch-account-btn" type="button">Sign Out / Switch Account</button>
                 </div>
               </div>
 
               <div id="auth-forms-box">
                 <div class="auth-tabs">
-                  <button class="auth-tab active" data-auth="login">Sign In</button>
-                  <button class="auth-tab" data-auth="register">Create Free Account</button>
+                  <button class="auth-tab active" data-auth="login" type="button">Sign In</button>
+                  <button class="auth-tab" data-auth="register" type="button">Create Free Account</button>
                 </div>
                 <form id="login-form">
                   <label class="field-label">Email</label>
@@ -260,20 +285,24 @@
               </ul>
 
               <div id="subscribe-box">
-                <button class="btn btn-premier btn-full" id="open-checkout-btn">Subscribe to Premier — $10/mo →</button>
+                <button class="btn btn-premier btn-full" id="open-checkout-btn" type="button">Subscribe to Premier — $10/mo →</button>
               </div>
 
               <div id="active-sub-box" class="hidden">
                 <div class="active-banner">✓ Premier Full Context is Active ($10/month)</div>
-                <button class="btn btn-outline btn-sm" id="cancel-sub-btn">Cancel Subscription</button>
+                <button class="btn btn-outline btn-sm" id="cancel-sub-btn" type="button">Cancel Subscription</button>
               </div>
 
               <hr class="divider" />
               <label class="field-label">Have a Premier License Key? Sync Here</label>
               <div class="license-row">
                 <input class="input" id="sync-license-input" placeholder="SKAI-PREMIER-XXXX-XXXX-XXXX" />
-                <button class="btn btn-outline btn-sm" id="sync-license-btn">Activate</button>
+                <button class="btn btn-outline btn-sm" id="sync-license-btn" type="button">Activate</button>
               </div>
+
+              <hr class="divider" />
+              <div class="field-label">Billing Activity</div>
+              <div id="billing-history-list" class="billing-history">No billing events yet.</div>
             </div>
           </div>
         </section>
@@ -289,7 +318,7 @@
           <span class="premier-ribbon">PREMIER ENHANCEMENT</span>
           <h3>Unlock Full Context — $10 / month</h3>
         </div>
-        <button class="modal-close" id="close-checkout-btn">&times;</button>
+        <button class="modal-close" id="close-checkout-btn" type="button">&times;</button>
       </div>
       <p class="modal-desc" id="checkout-reason">
         Upgrade your account to unlock 15,000-char scripts, persistent Persona Context Vaults, AI Script Enhancement, 1080p HD renders, and Desktop App Sync.
@@ -316,6 +345,7 @@
 
   <div class="toast hidden" id="toast"></div>
 
+  <script src="avatar-engine.js"></script>
   <script src="studio.js"></script>
 </body>
 </html>
