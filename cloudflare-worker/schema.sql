@@ -73,9 +73,38 @@ CREATE TABLE IF NOT EXISTS billing_events (
   created_at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS security_keys (
+  kid TEXT PRIMARY KEY,
+  alg TEXT NOT NULL,
+  public_jwk TEXT NOT NULL,
+  private_jwk_enc TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS rate_limits (
+  bucket TEXT PRIMARY KEY,
+  count INTEGER NOT NULL DEFAULT 0,
+  window_start INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS used_nonces (
+  nonce TEXT PRIMARY KEY,
+  user_id INTEGER,
+  expires_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS security_audit (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER,
+  event_type TEXT NOT NULL,
+  ip TEXT DEFAULT '',
+  detail TEXT DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+
 INSERT OR REPLACE INTO avatars (id, user_id, name, role, voice_lang, accent_color, thumbnail_url, video_path, is_preset, created_at)
 VALUES
-  (1, NULL, 'Rush', 'Executive Keynotes & SaaS Demos', 'en', '#6366f1', '/assets/avatars/rush.jpg', '', 1, 1733650000),
-  (2, NULL, 'Magil', 'Product Walkthroughs & Creative Tech', 'en', '#0ea5e9', '/assets/avatars/magil.jpg', '', 1, 1733650000),
-  (3, NULL, 'Lishi', 'Bilingual Global Creator (EN / ZH)', 'zh', '#ec4899', '/assets/avatars/lishi.jpg', '', 1, 1733650000),
-  (4, NULL, 'Vedh', 'AI Engineering & Studio Host', 'en', '#10b981', '/assets/avatars/vedh.svg', '', 1, 1733650000);
+  (1, NULL, 'Rush', '3D Doodle Cyber Fox • Executive Keynotes', 'en', '#6366f1', '/assets/avatars/rush.svg', '', 1, 1733650000),
+  (2, NULL, 'Magil', '3D Doodle Studio Owl • Product & Tech', 'en', '#0ea5e9', '/assets/avatars/magil.svg', '', 1, 1733650000),
+  (3, NULL, 'Lishi', '3D Doodle Red Panda • Bilingual Creator', 'zh', '#ec4899', '/assets/avatars/lishi.svg', '', 1, 1733650000),
+  (4, NULL, 'Vedh', '3D Doodle Tech Koala • AI Engineering', 'en', '#10b981', '/assets/avatars/vedh.svg', '', 1, 1733650000);

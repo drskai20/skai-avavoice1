@@ -9,10 +9,13 @@ Serves:
   - Avatar & Video Synthesis Orchestration (/api/avatars, /api/videos)
 """
 
+from __future__ import annotations
+
 import hmac
 import hashlib
 import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -39,16 +42,22 @@ from .config import (
     STRIPE_SECRET_KEY,
     STRIPE_WEBHOOK_SECRET,
     STRIPE_PRICE_ID_PREMIER,
+    ALLOW_SANDBOX_CHECKOUT,
     PREMIER_PRICE_CENTS,
 )
 from .db import init_db, db_session
 from .auth import (
     PLAN_DEFINITIONS,
+    LICENSE_KEY_RE,
     get_entitlements,
     hash_password,
     verify_password,
     create_token,
     generate_license_key,
+    sign_license_certificate,
+    verify_license_certificate,
+    create_checkout_challenge,
+    verify_checkout_challenge,
     serialize_user,
     require_auth,
 )
@@ -59,12 +68,74 @@ CORS(app, resources={r"/api/*": {"origins": "*"}})
 
 init_db()
 
+CSP_POLICY = (
+    "default-src 'self'; "
+    "img-src 'self' data: blob: https:; "
+    "media-src 'self' data: blob:; "
+    "script-src 'self'; "
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+    "font-src 'self' https://fonts.gstatic.com data:; "
+    "connect-src 'self' https://api.stripe.com; "
+    "frame-ancestors 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self' https://checkout.stripe.com"
+)
+
 
 @app.after_request
 def add_security_headers(resp):
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("X-Frame-Options", "DENY")
     resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    resp.headers.setdefault("Permissions-Policy", "camera=(), microphone=(self), geolocation=(), payment=(self)")
+    resp.headers.setdefault("Content-Security-Policy", CSP_POLICY)
+    if request.path.startswith("/api/"):
+        resp.headers.setdefault("Cache-Control", "no-store")
     return resp
+
+
+def _client_ip() -> str:
+    forwarded = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+    return forwarded or request.remote_addr or "127.0.0.1"
+
+
+def _enforce_rate_limit(scope: str, limit: int = 20, window_sec: int = 60) -> tuple[bool, int]:
+    now = int(time.time())
+    bucket = f"{scope}:{_client_ip()}"
+    with db_session() as conn:
+        row = conn.execute("SELECT hits, reset_at FROM rate_limits WHERE bucket = ?", (bucket,)).fetchone()
+        if not row or row["reset_at"] <= now:
+            reset_at = now + window_sec
+            conn.execute(
+                "INSERT INTO rate_limits (bucket, hits, reset_at) VALUES (?, 1, ?) "
+                "ON CONFLICT(bucket) DO UPDATE SET hits = 1, reset_at = excluded.reset_at",
+                (bucket, reset_at),
+            )
+            return True, limit - 1
+        if row["hits"] >= limit:
+            return False, 0
+        conn.execute("UPDATE rate_limits SET hits = hits + 1 WHERE bucket = ?", (bucket,))
+        return True, max(0, limit - (row["hits"] + 1))
+
+
+def _sanitize_thumbnail_url(raw: str) -> str:
+    val = (raw or "").strip()[:120000]
+    if not val:
+        return ""
+    if val.startswith("/") and not val.startswith("//"):
+        return val
+    if re.match(r"^data:image/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$", val, re.IGNORECASE):
+        return val
+    if val.startswith("https://") or val.startswith("http://"):
+        return val
+    return ""
+
+
+def _audit_security(conn, user_id: int | None, event: str, detail: str = "") -> None:
+    conn.execute(
+        "INSERT INTO security_audit (user_id, event, detail, ip, created_at) VALUES (?, ?, ?, ?, ?)",
+        (user_id, event, detail[:256], _client_ip(), int(time.time())),
+    )
 
 
 def _seed_default_context(conn, user_id: int) -> None:
@@ -345,11 +416,28 @@ def api_downloads_upload():
     })
 
 
+@app.route("/api/security/public-key", methods=["GET"])
+def api_security_public_key():
+    return jsonify({
+        "code": 0,
+        "algorithms": {
+            "session_jwt": "HMAC-SHA-256",
+            "kdf": "HKDF-SHA-512",
+            "checkout_challenge": "HMAC-SHA-512 (single-use nonce)",
+            "license_certificate": "SKAI-CERT-PY (HMAC-SHA-512)",
+            "edge_pqc_mode": "RSA-OAEP-4096 + RSA-PSS-4096 + AES-256-GCM (+ ML-KEM-768 on Cloudflare Edge)",
+        },
+    })
+
+
 # ---------------------------------------------------------------------------
 # Auth Endpoints
 # ---------------------------------------------------------------------------
 @app.route("/api/auth/register", methods=["POST"])
 def api_register():
+    ok, _ = _enforce_rate_limit("auth_register", limit=15, window_sec=60)
+    if not ok:
+        return jsonify({"code": 429, "msg": "Too many registration attempts. Please wait a minute."}), 429
     data = request.get_json(force=True, silent=True) or {}
     email = (data.get("email") or "").strip().lower()
     name = (data.get("name") or "").strip() or (email.split("@")[0] if "@" in email else "Creator")
@@ -386,6 +474,9 @@ def api_register():
 
 @app.route("/api/auth/login", methods=["POST"])
 def api_login():
+    ok, _ = _enforce_rate_limit("auth_login", limit=20, window_sec=60)
+    if not ok:
+        return jsonify({"code": 429, "msg": "Too many login attempts. Please wait a minute."}), 429
     data = request.get_json(force=True, silent=True) or {}
     email = (data.get("email") or "").strip().lower()
     password = data.get("password") or ""
@@ -404,6 +495,9 @@ def api_login():
 @app.route("/api/auth/guest", methods=["POST"])
 def api_guest():
     """Instant public guest session so visitors can try the Web Studio immediately."""
+    ok, _ = _enforce_rate_limit("auth_guest", limit=30, window_sec=60)
+    if not ok:
+        return jsonify({"code": 429, "msg": "Too many guest sessions created. Please wait a minute."}), 429
     uid = secrets.token_hex(4)
     email = f"guest_{uid}@public.skai-avatar.app"
     name = f"Guest {uid.upper()}"
@@ -486,13 +580,25 @@ def _activate_premier_for_user(conn, user_id: int, reference: str, customer_id: 
         (user_id, PREMIER_PRICE_CENTS, reference, now),
     )
     updated = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
-    return serialize_user(updated)
+    user_dict = serialize_user(updated)
+    user_dict["license_certificate"] = sign_license_certificate({
+        "v": 2,
+        "sub": user_id,
+        "plan": "premier",
+        "license_key": license_key,
+        "iat": now,
+        "exp": period_end,
+    })
+    return user_dict
 
 
 @app.route("/api/billing/create-checkout-session", methods=["POST"])
 @require_auth
 def api_create_checkout_session():
-    """Creates a live Stripe Checkout Session if STRIPE_SECRET_KEY is configured, else returns built-in checkout mode."""
+    """Creates a live Stripe Checkout Session if configured, else issues a single-use HMAC-SHA-512 checkout challenge."""
+    ok, _ = _enforce_rate_limit("billing_checkout", limit=15, window_sec=60)
+    if not ok:
+        return jsonify({"code": 429, "msg": "Rate limit exceeded for billing requests."}), 429
     user = g.current_user
     if STRIPE_SECRET_KEY and STRIPE_PRICE_ID_PREMIER:
         try:
@@ -518,27 +624,95 @@ def api_create_checkout_session():
                     "checkout_url": session_data["url"],
                     "session_id": session_data["id"],
                 })
-        except Exception as exc:
-            return jsonify({"code": 502, "msg": f"Stripe checkout error: {exc}"}), 502
+        except Exception:
+            return jsonify({"code": 502, "msg": "Stripe checkout session unavailable"}), 502
 
+    nonce, challenge = create_checkout_challenge(user["id"])
     return jsonify({
         "code": 0,
-        "mode": "instant_sandbox",
+        "mode": "signed_sandbox",
         "price_usd": 10,
         "plan": "premier",
-        "msg": "Stripe keys not configured in env; use built-in Premier $10/mo instant checkout.",
+        "checkout_nonce": nonce,
+        "checkout_challenge": challenge,
+        "msg": "Single-use cryptographic checkout challenge issued for Premier $10/mo.",
     })
+
+
+@app.route("/api/billing/verify-session", methods=["POST"])
+@require_auth
+def api_verify_checkout_session():
+    ok, _ = _enforce_rate_limit("billing_verify", limit=15, window_sec=60)
+    if not ok:
+        return jsonify({"code": 429, "msg": "Rate limit exceeded"}), 429
+    if not STRIPE_SECRET_KEY:
+        return jsonify({"code": 400, "msg": "Live Stripe verification is not enabled in this environment."}), 400
+    data = request.get_json(force=True, silent=True) or {}
+    session_id = (data.get("session_id") or "").strip()
+    if not session_id.startswith("cs_"):
+        return jsonify({"code": 400, "msg": "Invalid checkout session ID"}), 400
+    try:
+        req = urllib.request.Request(
+            f"https://api.stripe.com/v1/checkout/sessions/{urllib.parse.quote(session_id)}",
+            headers={"Authorization": f"Bearer {STRIPE_SECRET_KEY}"},
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            sess = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return jsonify({"code": 502, "msg": "Unable to verify Stripe session"}), 502
+
+    if sess.get("payment_status") != "paid" or str(sess.get("client_reference_id")) != str(g.current_user["id"]):
+        return jsonify({"code": 403, "msg": "Stripe session not paid or does not belong to current user"}), 403
+
+    with db_session() as conn:
+        used = conn.execute("SELECT nonce FROM used_nonces WHERE nonce = ?", (f"stripe:{session_id}",)).fetchone()
+        if used:
+            row = conn.execute("SELECT * FROM users WHERE id = ?", (g.current_user["id"],)).fetchone()
+            return jsonify({"code": 0, "msg": "Session already applied.", "user": serialize_user(row)})
+        conn.execute(
+            "INSERT INTO used_nonces (nonce, user_id, purpose, created_at) VALUES (?, ?, 'stripe_session', ?)",
+            (f"stripe:{session_id}", g.current_user["id"], int(time.time())),
+        )
+        user = _activate_premier_for_user(
+            conn,
+            g.current_user["id"],
+            reference=f"Stripe verified {session_id}",
+            customer_id=sess.get("customer") or "",
+            sub_id=sess.get("subscription") or "",
+        )
+    return jsonify({"code": 0, "msg": "Stripe payment verified! Premier Full Context unlocked.", "user": user})
 
 
 @app.route("/api/billing/subscribe-premier", methods=["POST"])
 @require_auth
 def api_subscribe_premier():
-    """Activate the $10/month Premier Full Context subscription (supports interactive checkout flow)."""
+    """Activate $10/month Premier Full Context only after verifying a single-use cryptographic checkout challenge."""
+    ok, _ = _enforce_rate_limit("billing_subscribe", limit=15, window_sec=60)
+    if not ok:
+        return jsonify({"code": 429, "msg": "Too many billing attempts. Please wait a minute."}), 429
+    if STRIPE_SECRET_KEY and STRIPE_PRICE_ID_PREMIER and not ALLOW_SANDBOX_CHECKOUT:
+        return jsonify({"code": 403, "msg": "Direct subscription upgrade is disabled when live Stripe Checkout is active."}), 403
+
     data = request.get_json(force=True, silent=True) or {}
-    card_last4 = str(data.get("card_last4") or "4242")[-4:]
-    payment_method = data.get("payment_method") or f"card_••••_{card_last4}"
+    challenge_token = data.get("checkout_challenge") or ""
+    payload = verify_checkout_challenge(challenge_token, g.current_user["id"])
+    if not payload:
+        with db_session() as conn:
+            _audit_security(conn, g.current_user["id"], "invalid_checkout_challenge", "Rejected subscribe-premier without valid challenge")
+        return jsonify({"code": 400, "msg": "Valid single-use checkout_challenge from /api/billing/create-checkout-session is required"}), 400
+
+    nonce = str(payload["nonce"])
+    payment_method = str(data.get("payment_method") or "encrypted_sandbox_challenge")[:48]
 
     with db_session() as conn:
+        seen = conn.execute("SELECT nonce FROM used_nonces WHERE nonce = ?", (nonce,)).fetchone()
+        if seen:
+            _audit_security(conn, g.current_user["id"], "checkout_replay_attempt", nonce)
+            return jsonify({"code": 403, "msg": "Checkout challenge already consumed (replay blocked)"}), 403
+        conn.execute(
+            "INSERT INTO used_nonces (nonce, user_id, purpose, created_at) VALUES (?, ?, 'checkout', ?)",
+            (nonce, g.current_user["id"], int(time.time())),
+        )
         user = _activate_premier_for_user(
             conn,
             g.current_user["id"],
@@ -555,16 +729,35 @@ def api_subscribe_premier():
 @app.route("/api/billing/activate-license", methods=["POST"])
 @require_auth
 def api_activate_license():
-    """Sync Premier subscription to another Web session or Desktop App using a SKAI-PREMIER-... license key."""
+    """Sync Premier subscription using a verified DB license key or HMAC-SHA-512 signed certificate."""
+    ok, _ = _enforce_rate_limit("billing_license", limit=15, window_sec=60)
+    if not ok:
+        return jsonify({"code": 429, "msg": "Too many license activation attempts."}), 429
     data = request.get_json(force=True, silent=True) or {}
+    cert = (data.get("license_certificate") or "").strip()
     key = (data.get("license_key") or "").strip().upper()
-    if not key.startswith("SKAI-PREMIER-") or len(key) < 18:
+
+    if cert:
+        cert_payload = verify_license_certificate(cert)
+        if not cert_payload or cert_payload.get("plan") != "premier":
+            return jsonify({"code": 403, "msg": "Invalid or expired Premier signed license certificate"}), 403
+        key = str(cert_payload.get("license_key") or key).upper()
+        with db_session() as conn:
+            user = _activate_premier_for_user(conn, g.current_user["id"], reference=f"Signed certificate sync {key or cert_payload.get('sub')}")
+        return jsonify({"code": 0, "msg": "Signed Premier certificate verified & synced!", "user": user})
+
+    if not LICENSE_KEY_RE.match(key):
         return jsonify({"code": 400, "msg": "Invalid Premier license key format (expected SKAI-PREMIER-XXXX-XXXX-XXXX)"}), 400
 
+    now = int(time.time())
     with db_session() as conn:
-        owner = conn.execute("SELECT * FROM users WHERE license_key = ? AND plan = 'premier'", (key,)).fetchone()
-        if not owner and not key.startswith("SKAI-PREMIER-DEMO"):
-            return jsonify({"code": 404, "msg": "License key not found or inactive"}), 404
+        owner = conn.execute(
+            "SELECT * FROM users WHERE license_key = ? AND plan = 'premier' AND (current_period_end = 0 OR current_period_end > ?)",
+            (key, now),
+        ).fetchone()
+        if not owner:
+            _audit_security(conn, g.current_user["id"], "invalid_license_sync", key)
+            return jsonify({"code": 404, "msg": "License key not found, cancelled, or expired"}), 404
 
         user = _activate_premier_for_user(conn, g.current_user["id"], reference=f"License sync {key}")
 
@@ -573,6 +766,29 @@ def api_activate_license():
         "msg": "Premier Full Context license synced successfully!",
         "user": user,
     })
+
+
+@app.route("/api/billing/verify-license", methods=["POST"])
+def api_verify_license():
+    data = request.get_json(force=True, silent=True) or {}
+    cert = (data.get("license_certificate") or "").strip()
+    if cert:
+        payload = verify_license_certificate(cert)
+        if not payload:
+            return jsonify({"code": 403, "valid": False, "msg": "Invalid or expired certificate"}), 403
+        return jsonify({"code": 0, "valid": True, "payload": payload})
+    key = (data.get("license_key") or "").strip().upper()
+    if not LICENSE_KEY_RE.match(key):
+        return jsonify({"code": 400, "valid": False, "msg": "Invalid license format"}), 400
+    now = int(time.time())
+    with db_session() as conn:
+        owner = conn.execute(
+            "SELECT id, plan, current_period_end FROM users WHERE license_key = ? AND plan = 'premier' AND (current_period_end = 0 OR current_period_end > ?)",
+            (key, now),
+        ).fetchone()
+    if not owner:
+        return jsonify({"code": 404, "valid": False, "msg": "License inactive or not found"}), 404
+    return jsonify({"code": 0, "valid": True, "plan": owner["plan"], "current_period_end": owner["current_period_end"]})
 
 
 @app.route("/api/billing/cancel", methods=["POST"])
@@ -605,18 +821,25 @@ def api_billing_history():
 
 @app.route("/api/billing/webhook", methods=["POST"])
 def api_stripe_webhook():
+    if not STRIPE_WEBHOOK_SECRET:
+        return jsonify({"code": 503, "msg": "Webhook secret not configured"}), 503
+
     payload = request.get_data()
     sig_header = request.headers.get("Stripe-Signature", "")
+    parts = dict(item.split("=", 1) for item in sig_header.split(",") if "=" in item)
+    timestamp = parts.get("t", "")
+    v1_sig = parts.get("v1", "")
+    try:
+        ts_int = int(timestamp)
+    except ValueError:
+        return jsonify({"code": 400, "msg": "Invalid Stripe timestamp"}), 400
+    if abs(int(time.time()) - ts_int) > 300:
+        return jsonify({"code": 400, "msg": "Stale Stripe webhook timestamp"}), 400
 
-    if STRIPE_WEBHOOK_SECRET:
-        # Verify Stripe v1 HMAC signature
-        parts = dict(item.split("=", 1) for item in sig_header.split(",") if "=" in item)
-        timestamp = parts.get("t", "")
-        v1_sig = parts.get("v1", "")
-        signed_payload = f"{timestamp}.{payload.decode('utf-8')}".encode("utf-8")
-        expected = hmac.new(STRIPE_WEBHOOK_SECRET.encode("utf-8"), signed_payload, hashlib.sha256).hexdigest()
-        if not v1_sig or not hmac.compare_digest(expected, v1_sig):
-            return jsonify({"code": 400, "msg": "Invalid Stripe signature"}), 400
+    signed_payload = f"{timestamp}.{payload.decode('utf-8')}".encode("utf-8")
+    expected = hmac.new(STRIPE_WEBHOOK_SECRET.encode("utf-8"), signed_payload, hashlib.sha256).hexdigest()
+    if not v1_sig or not hmac.compare_digest(expected, v1_sig):
+        return jsonify({"code": 400, "msg": "Invalid Stripe signature"}), 400
 
     event = json.loads(payload.decode("utf-8") or "{}")
     event_type = event.get("type", "")
@@ -787,7 +1010,7 @@ def api_enhance_context():
 def api_list_avatars():
     with db_session() as conn:
         rows = conn.execute(
-            "SELECT * FROM avatars WHERE is_preset = 1 OR user_id = ? ORDER BY is_preset ASC, id DESC",
+            "SELECT * FROM avatars WHERE is_preset = 1 OR user_id = ? ORDER BY is_preset ASC, id ASC",
             (g.current_user["id"],),
         ).fetchall()
     return jsonify({"code": 0, "avatars": [dict(r) for r in rows]})
@@ -809,10 +1032,10 @@ def api_create_avatar():
             }), 403
 
         if request.content_type and "multipart/form-data" in request.content_type:
-            name = (request.form.get("name") or "").strip()
-            role = (request.form.get("role") or "Custom Digital Twin").strip()
-            voice_lang = (request.form.get("voice_lang") or "en").strip()
-            thumbnail_url = (request.form.get("thumbnail_url") or "")[:120000]
+            name = (request.form.get("name") or "").strip()[:64]
+            role = (request.form.get("role") or "Custom Digital Twin").strip()[:80]
+            voice_lang = (request.form.get("voice_lang") or "en").strip()[:12]
+            thumbnail_url = _sanitize_thumbnail_url(request.form.get("thumbnail_url") or "")
             file = request.files.get("file")
             saved_path = ""
             if file and file.filename:
@@ -820,14 +1043,14 @@ def api_create_avatar():
                 dest = UPLOAD_DIR / fname
                 file.save(str(dest))
                 saved_path = f"/api/media/{fname}"
-                if not thumbnail_url and file.mimetype.startswith("image/"):
+                if not thumbnail_url and (file.mimetype or "").startswith("image/"):
                     thumbnail_url = saved_path
         else:
             data = request.get_json(force=True, silent=True) or {}
-            name = (data.get("name") or "").strip()
-            role = (data.get("role") or "Custom Digital Twin").strip()
-            voice_lang = (data.get("voice_lang") or "en").strip()
-            thumbnail_url = (data.get("thumbnail_url") or "")[:120000]
+            name = (data.get("name") or "").strip()[:64]
+            role = (data.get("role") or "Custom Digital Twin").strip()[:80]
+            voice_lang = (data.get("voice_lang") or "en").strip()[:12]
+            thumbnail_url = _sanitize_thumbnail_url(data.get("thumbnail_url") or "")
             saved_path = ""
 
         if not name:

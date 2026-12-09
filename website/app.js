@@ -5,6 +5,27 @@
 (function () {
   'use strict';
 
+  function esc(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function safeHref(url) {
+    const raw = String(url || '').trim();
+    if (!raw) return '#';
+    if (raw.startsWith('/') && !raw.startsWith('//')) return raw;
+    if (raw.startsWith('blob:')) return raw;
+    try {
+      const parsed = new URL(raw, window.location.origin);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.href;
+    } catch (_) {}
+    return '#';
+  }
+
   const navbar = document.getElementById('navbar');
   const navToggle = document.getElementById('nav-toggle');
   const navMenu = document.getElementById('nav-menu');
@@ -78,12 +99,12 @@
         const item = (data.platforms || []).find((p) => p.id === platform);
         if (item && drawer) {
           drawer.innerHTML = `
-            <h4>${item.name} — ${item.badge}</h4>
-            <p style="color:#475569;margin-bottom:10px;">${item.description}</p>
+            <h4>${esc(item.name)} — ${esc(item.badge)}</h4>
+            <p style="color:#475569;margin-bottom:10px;">${esc(item.description)}</p>
             <ol>
-              <li>Direct runner file: <a href="${item.download_url}" download style="color:#4f46e5;font-weight:600;">${item.filename || item.download_url}</a></li>
-              <li>Native installer artifact: <code>${item.artifact || 'Web PWA'}</code> (${item.requirements})</li>
-              <li>Build from source: <code>${item.build_command || 'Open /studio'}</code></li>
+              <li>Direct runner file: <a href="${esc(safeHref(item.download_url))}" download style="color:#4f46e5;font-weight:600;">${esc(item.filename || item.download_url)}</a></li>
+              <li>Native installer artifact: <code>${esc(item.artifact || 'Web PWA')}</code> (${esc(item.requirements)})</li>
+              <li>Build from source: <code>${esc(item.build_command || 'Open /studio')}</code></li>
             </ol>
           `;
           drawer.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -121,13 +142,23 @@
       const item = document.createElement('div');
       item.className = 'uploaded-build-item';
       const mb = (file.size / (1024 * 1024)).toFixed(2);
-      item.innerHTML = `
-        <div>
-          <strong>[${platform.toUpperCase()}] ${file.name}</strong>
-          <span style="color:#64748b;margin-left:8px;">${mb} MB • ${statusNote}</span>
-        </div>
-        <a class="btn btn-primary btn-sm" href="${serverDownloadUrl}" download="${file.name}">Download</a>
-      `;
+      const infoWrap = document.createElement('div');
+      const titleEl = document.createElement('strong');
+      titleEl.textContent = `[${platform.toUpperCase()}] ${file.name}`;
+      const metaEl = document.createElement('span');
+      metaEl.style.color = '#64748b';
+      metaEl.style.marginLeft = '8px';
+      metaEl.textContent = `${mb} MB • ${statusNote}`;
+      infoWrap.appendChild(titleEl);
+      infoWrap.appendChild(metaEl);
+
+      const dlLink = document.createElement('a');
+      dlLink.className = 'btn btn-primary btn-sm';
+      dlLink.href = safeHref(serverDownloadUrl);
+      dlLink.download = file.name;
+      dlLink.textContent = 'Download';
+      item.appendChild(infoWrap);
+      item.appendChild(dlLink);
       uploadedList.prepend(item);
       uploadForm.reset();
     });

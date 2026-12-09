@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="lishiBg" cx="50%" cy="35%" r="70%">
+      <stop offset="0%" stop-color="#831843"/>
+      <stop offset="65%" stop-color="#1e1b4b"/>
+      <stop offset="100%" stop-color="#070812"/>
+    </radialGradient>
+    <radialGradient id="pandaCoat" cx="38%" cy="30%" r="68%">
+      <stop offset="0%" stop-color="#f472b6"/>
+      <stop offset="55%" stop-color="#db2777"/>
+      <stop offset="100%" stop-color="#831843"/>
+    </radialGradient>
+    <radialGradient id="pandaFace" cx="50%" cy="38%" r="68%">
+      <stop offset="0%" stop-color="#fff1f2"/>
+      <stop offset="100%" stop-color="#fecdd3"/>
+    </radialGradient>
+    <filter id="pandaShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" fill="url(#lishiBg)"/>
+  <!-- Doodle notes -->
+  <g stroke="#f9a8d4" stroke-width="5" stroke-linecap="round" fill="none" opacity="0.65">
+    <path d="M84 140 L84 106 L110 98 L110 132"/>
+    <circle cx="76" cy="142" r="8" fill="#f9a8d4"/>
+    <circle cx="426" cy="126" r="10"/>
+    <path d="M402 368 Q422 350 436 370"/>
+  </g>
+  <!-- 3D Red Panda Ears -->
+  <g filter="url(#pandaShadow)">
+    <circle cx="144" cy="148" r="54" fill="url(#pandaCoat)" stroke="#0f172a" stroke-width="7"/>
+    <circle cx="146" cy="152" r="28" fill="#fbcfe8"/>
+    <circle cx="368" cy="148" r="54" fill="url(#pandaCoat)" stroke="#0f172a" stroke-width="7"/>
+    <circle cx="366" cy="152" r="28" fill="#fbcfe8"/>
+    <!-- Body / Cozy Scarf -->
+    <path d="M108 512 C118 394 176 356 256 356 C336 356 394 394 404 512 Z" fill="#ec4899" stroke="#0f172a" stroke-width="7"/>
+    <rect x="172" y="346" width="168" height="44" rx="22" fill="#facc15" stroke="#0f172a" stroke-width="6"/>
+    <!-- 3D Head -->
+    <ellipse cx="256" cy="242" rx="136" ry="120" fill="url(#pandaCoat)" stroke="#0f172a" stroke-width="7"/>
+    <ellipse cx="256" cy="264" rx="116" ry="88" fill="url(#pandaFace)"/>
+    <!-- Eye Patches -->
+    <ellipse cx="196" cy="236" rx="34" ry="28" fill="#4c0519" transform="rotate(-14 196 236)"/>
+    <ellipse cx="316" cy="236" rx="34" ry="28" fill="#4c0519" transform="rotate(14 316 236)"/>
+    <!-- Specular -->
+    <ellipse cx="212" cy="154" rx="44" ry="16" fill="#fbcfe8" opacity="0.45"/>
+  </g>
+  <!-- Eyes -->
+  <circle cx="198" cy="236" r="18" fill="#ffffff"/>
+  <circle cx="314" cy="236" r="18" fill="#ffffff"/>
+  <circle cx="198" cy="238" r="11" fill="#0f172a"/>
+  <circle cx="314" cy="238" r="11" fill="#0f172a"/>
+  <circle cx="193" cy="232" r="4.5" fill="#ffffff"/>
+  <circle cx="309" cy="232" r="4.5" fill="#ffffff"/>
+  <!-- Cute Nose & Smile -->
+  <ellipse cx="256" cy="276" rx="18" ry="12" fill="#0f172a"/>
+  <path d="M226 304 Q256 332 286 304" fill="none" stroke="#0f172a" stroke-width="7" stroke-linecap="round"/>
+  <ellipse cx="164" cy="284" rx="18" ry="10" fill="#fb7185" opacity="0.55"/>
+  <ellipse cx="348" cy="284" rx="18" ry="10" fill="#fb7185" opacity="0.55"/>
+</svg>

@@ -1,7 +1,18 @@
 /**
  * skai.avatar Premier — Cloudflare Workers Edge API + Static Assets Handler
- * Serves Public Portal (/), Live Web Studio (/studio), and $10/mo Full Context API (/api/*)
+ * Hardened with RSA-4096 (OAEP + PSS), ML-KEM-768 probing, AES-256-GCM, CSP & D1 Rate Limiting
  */
+
+import {
+  b64urlEncode,
+  b64urlDecode,
+  timingSafeEqualStr,
+  ensureServerSecurity,
+  signLicenseCertificate,
+  verifyLicenseCertificate,
+  decryptPaymentEnvelope,
+  verifyStripeWebhookSignature,
+} from "./crypto-pqc.js";
 
 const PLAN_DEFINITIONS = {
   free: {
@@ -42,32 +53,96 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization, Stripe-Signature",
 };
 
+const SECURITY_HEADERS = {
+  "Strict-Transport-Security": "max-age=31536000; includeSubDomains; preload",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+  "Content-Security-Policy":
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://skai-avatar.pages.dev https://skai-avatar-premier.drskapps.workers.dev; frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+};
+
+function withSecurityHeaders(response) {
+  const headers = new Headers(response.headers);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
+    if (!headers.has(k)) headers.set(k, v);
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       "Content-Type": "application/json",
+      "Cache-Control": "no-store",
       ...CORS_HEADERS,
+      ...SECURITY_HEADERS,
     },
   });
 }
 
+function getSigningSecret(env) {
+  if (!env.SKAI_SECRET_KEY) {
+    throw new Error("Server misconfiguration: SKAI_SECRET_KEY secret is not configured");
+  }
+  return env.SKAI_SECRET_KEY;
+}
+
+function sanitizeThumbnailUrl(val) {
+  const s = String(val || "").trim();
+  if (!s) return "";
+  if (s.startsWith("/assets/avatars/")) return s.slice(0, 200);
+  if (/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) {
+    return s.slice(0, 120000);
+  }
+  return "";
+}
+
+async function enforceRateLimit(db, bucket, maxRequests = 25, windowSeconds = 60) {
+  const now = Math.floor(Date.now() / 1000);
+  try {
+    const row = await db
+      .prepare("SELECT count, window_start FROM rate_limits WHERE bucket = ?")
+      .bind(bucket)
+      .first();
+    if (!row || now - row.window_start >= windowSeconds) {
+      await db
+        .prepare("INSERT OR REPLACE INTO rate_limits (bucket, count, window_start) VALUES (?, 1, ?)")
+        .bind(bucket, now)
+        .run();
+      return true;
+    }
+    if (row.count >= maxRequests) return false;
+    await db
+      .prepare("UPDATE rate_limits SET count = count + 1 WHERE bucket = ?")
+      .bind(bucket)
+      .run();
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+async function logSecurityEvent(db, userId, eventType, request, detail = "") {
+  try {
+    const ip = request.headers.get("CF-Connecting-IP") || "";
+    await db
+      .prepare(
+        "INSERT INTO security_audit (user_id, event_type, ip, detail, created_at) VALUES (?, ?, ?, ?, ?)"
+      )
+      .bind(userId || null, eventType, ip, detail.slice(0, 300), Math.floor(Date.now() / 1000))
+      .run();
+  } catch {}
+}
+
 function getEntitlements(plan) {
   return PLAN_DEFINITIONS[plan] || PLAN_DEFINITIONS.free;
-}
-
-function b64urlEncode(bytes) {
-  let bin = "";
-  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-function b64urlDecode(str) {
-  const padded = str.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (str.length % 4)) % 4);
-  const bin = atob(padded);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
 }
 
 async function hashPassword(password, saltHex) {
@@ -84,14 +159,6 @@ async function hashPassword(password, saltHex) {
     256
   );
   return { hash: b64urlEncode(new Uint8Array(bits)), salt: usedSaltHex };
-}
-
-async function timingSafeEqualStr(a, b) {
-  const enc = new TextEncoder();
-  const ab = enc.encode(a);
-  const bb = enc.encode(b);
-  if (ab.byteLength !== bb.byteLength) return false;
-  return crypto.subtle.timingSafeEqual(ab, bb);
 }
 
 async function createToken(userId, email, secret) {
@@ -167,7 +234,7 @@ async function getAuthUser(request, env) {
   const auth = request.headers.get("Authorization") || "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
   if (!token) return null;
-  const secret = env.SKAI_SECRET_KEY || "skai-edge-default-secret";
+  const secret = getSigningSecret(env);
   const payload = await decodeToken(token, secret);
   if (!payload) return null;
   const row = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(payload.sub).first();
@@ -196,7 +263,7 @@ async function seedDefaultContext(db, userId) {
     .run();
 }
 
-async function activatePremier(db, userId, reference) {
+async function activatePremier(db, userId, reference, secret, customerId = "", subId = "") {
   const now = Math.floor(Date.now() / 1000);
   const periodEnd = now + 30 * 24 * 60 * 60;
   const existing = await db.prepare("SELECT * FROM users WHERE id = ?").bind(userId).first();
@@ -207,9 +274,16 @@ async function activatePremier(db, userId, reference) {
 
   await db
     .prepare(
-      "UPDATE users SET plan = 'premier', subscription_status = 'active', license_key = ?, current_period_end = ? WHERE id = ?"
+      `UPDATE users
+       SET plan = 'premier',
+           subscription_status = 'active',
+           stripe_customer_id = COALESCE(NULLIF(?, ''), stripe_customer_id),
+           stripe_subscription_id = COALESCE(NULLIF(?, ''), stripe_subscription_id),
+           license_key = ?,
+           current_period_end = ?
+       WHERE id = ?`
     )
-    .bind(key, periodEnd, userId)
+    .bind(customerId, subId, key, periodEnd, userId)
     .run();
   await db
     .prepare(
@@ -219,7 +293,20 @@ async function activatePremier(db, userId, reference) {
     .run();
 
   const updated = await db.prepare("SELECT * FROM users WHERE id = ?").bind(userId).first();
-  return serializeUser(updated);
+  const userObj = serializeUser(updated);
+  try {
+    const sec = await ensureServerSecurity(db, secret);
+    userObj.license_certificate = await signLicenseCertificate(sec.pss, {
+      license_key: key,
+      sub: userObj.id,
+      email: userObj.email,
+      plan: "premier",
+      iat: now,
+      exp: periodEnd,
+      jti: crypto.randomUUID(),
+    });
+  } catch {}
+  return userObj;
 }
 
 export default {
@@ -234,14 +321,16 @@ export default {
     // Serve studio.html at /app without triggering .html pretty-URL redirect loops
     if (path === "/app") {
       const assetUrl = new URL("/studio", url.origin);
-      return env.ASSETS.fetch(new Request(assetUrl, request));
+      return withSecurityHeaders(await env.ASSETS.fetch(new Request(assetUrl, request)));
     }
 
     if (!path.startsWith("/api/")) {
-      return env.ASSETS.fetch(request);
+      return withSecurityHeaders(await env.ASSETS.fetch(request));
     }
 
-    const secret = env.SKAI_SECRET_KEY || "skai-edge-default-secret";
+    const secret = getSigningSecret(env);
+    const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+    const stripeLive = Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_PRICE_ID_PREMIER);
 
     try {
       if (path === "/api/health" && request.method === "GET") {
@@ -249,8 +338,64 @@ export default {
           status: "ok",
           service: "skai-avatar-premier-edge",
           version: "2.0.0",
-          stripe_configured: Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_PRICE_ID_PREMIER),
+          stripe_configured: stripeLive,
+          crypto_standard: "RSA-OAEP-4096 + RSA-PSS-4096 + AES-256-GCM + HKDF-SHA-512",
         });
+      }
+
+      if (path === "/api/security/public-key" && request.method === "GET") {
+        const sec = await ensureServerSecurity(env.DB, secret);
+        return json({
+          code: 0,
+          algorithms: {
+            encryption: "RSA-OAEP-4096-SHA512 + AES-256-GCM",
+            signing: "RSA-PSS-4096-SHA512",
+            post_quantum_kem: sec.pqc.supported ? "ML-KEM-768" : "RSA-OAEP-4096-HYBRID-FALLBACK",
+          },
+          rsa_oaep_jwk: sec.oaep.publicJwk,
+          rsa_pss_jwk: sec.pss.publicJwk,
+          ml_kem_768_spki: sec.pqc.spki_b64,
+        });
+      }
+
+      if (path === "/api/billing/webhook" && request.method === "POST") {
+        const payloadText = await request.text();
+        const sig = request.headers.get("Stripe-Signature") || "";
+        if (!env.STRIPE_WEBHOOK_SECRET) {
+          return json({ code: 503, msg: "Stripe webhook secret not configured" }, 503);
+        }
+        const valid = await verifyStripeWebhookSignature(
+          payloadText,
+          sig,
+          env.STRIPE_WEBHOOK_SECRET
+        );
+        if (!valid) {
+          await logSecurityEvent(env.DB, null, "webhook_invalid_signature", request);
+          return json({ code: 400, msg: "Invalid Stripe signature" }, 400);
+        }
+        const event = JSON.parse(payloadText || "{}");
+        const obj = event.data?.object || {};
+        if (event.type === "checkout.session.completed" && obj.payment_status === "paid") {
+          const uid = Number(obj.client_reference_id);
+          if (uid > 0) {
+            await activatePremier(
+              env.DB,
+              uid,
+              `Stripe checkout ${obj.id || ""}`,
+              secret,
+              obj.customer || "",
+              obj.subscription || ""
+            );
+            await logSecurityEvent(env.DB, uid, "stripe_premier_activated", request, obj.id || "");
+          }
+        } else if (event.type === "customer.subscription.deleted" && obj.id) {
+          await env.DB.prepare(
+            "UPDATE users SET plan = 'free', subscription_status = 'cancelled' WHERE stripe_subscription_id = ?"
+          )
+            .bind(obj.id)
+            .run();
+        }
+        return json({ received: true });
       }
 
       if (path === "/api/plans" && request.method === "GET") {
@@ -350,13 +495,19 @@ export default {
       }
 
       if (path === "/api/auth/register" && request.method === "POST") {
+        const allowed = await enforceRateLimit(env.DB, `reg:${clientIp}`, 12, 60);
+        if (!allowed) return json({ code: 429, msg: "Too many registration attempts. Try again shortly." }, 429);
+
         const body = await request.json().catch(() => ({}));
-        const email = (body.email || "").trim().toLowerCase();
-        const name = (body.name || "").trim() || email.split("@")[0] || "Creator";
+        const email = (body.email || "").trim().toLowerCase().slice(0, 180);
+        const name = ((body.name || "").trim() || email.split("@")[0] || "Creator").slice(0, 80);
         const password = body.password || "";
-        if (!email.includes("@")) return json({ code: 400, msg: "Valid email required" }, 400);
-        if (password.length < 6)
-          return json({ code: 400, msg: "Password must be at least 6 characters" }, 400);
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          return json({ code: 400, msg: "Valid email required" }, 400);
+        }
+        if (password.length < 8) {
+          return json({ code: 400, msg: "Password must be at least 8 characters" }, 400);
+        }
 
         const existing = await env.DB.prepare("SELECT id FROM users WHERE email = ?")
           .bind(email)
@@ -373,6 +524,7 @@ export default {
           .run();
         const userId = res.meta.last_row_id;
         await seedDefaultContext(env.DB, userId);
+        await logSecurityEvent(env.DB, userId, "user_registered", request, email);
         const row = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(userId).first();
         const user = serializeUser(row);
         const token = await createToken(user.id, user.email, secret);
@@ -380,13 +532,20 @@ export default {
       }
 
       if (path === "/api/auth/login" && request.method === "POST") {
+        const allowed = await enforceRateLimit(env.DB, `login:${clientIp}`, 20, 60);
+        if (!allowed) return json({ code: 429, msg: "Too many login attempts. Please wait a minute." }, 429);
+
         const body = await request.json().catch(() => ({}));
-        const email = (body.email || "").trim().toLowerCase();
+        const email = (body.email || "").trim().toLowerCase().slice(0, 180);
         const password = body.password || "";
         const row = await env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(email).first();
-        if (!row) return json({ code: 401, msg: "Invalid email or password" }, 401);
+        if (!row) {
+          await logSecurityEvent(env.DB, null, "login_failed", request, email);
+          return json({ code: 401, msg: "Invalid email or password" }, 401);
+        }
         const { hash } = await hashPassword(password, row.salt);
         if (!(await timingSafeEqualStr(hash, row.password_hash))) {
+          await logSecurityEvent(env.DB, row.id, "login_failed", request, email);
           return json({ code: 401, msg: "Invalid email or password" }, 401);
         }
         const user = serializeUser(row);
@@ -395,6 +554,8 @@ export default {
       }
 
       if (path === "/api/auth/guest" && request.method === "POST") {
+        const allowed = await enforceRateLimit(env.DB, `guest:${clientIp}`, 30, 60);
+        if (!allowed) return json({ code: 429, msg: "Rate limit exceeded. Try again shortly." }, 429);
         const uid = crypto.randomUUID().slice(0, 8).toUpperCase();
         const email = `guest_${uid.toLowerCase()}@public.skai-avatar.app`;
         const name = `Guest ${uid}`;
@@ -444,42 +605,234 @@ export default {
         });
       }
 
-      if (path === "/api/billing/create-checkout-session" && request.method === "POST") {
+      if (path === "/api/billing/checkout-challenge" && request.method === "POST") {
+        const allowed = await enforceRateLimit(env.DB, `chk:${user.id}`, 20, 60);
+        if (!allowed) return json({ code: 429, msg: "Too many checkout requests" }, 429);
+
+        const sec = await ensureServerSecurity(env.DB, secret);
+        const nonce = crypto.randomUUID();
+        const expiresAt = Math.floor(Date.now() / 1000) + 300;
+        await env.DB.prepare(
+          "INSERT INTO used_nonces (nonce, user_id, expires_at) VALUES (?, ?, ?)"
+        )
+          .bind(nonce, user.id, expiresAt)
+          .run();
+
         return json({
           code: 0,
-          mode: "instant_sandbox",
+          mode: stripeLive ? "stripe_live" : "encrypted_sandbox",
+          checkout_nonce: nonce,
+          expires_at: expiresAt,
           price_usd: 10,
-          plan: "premier",
+          rsa_oaep_jwk: sec.oaep.publicJwk,
+          ml_kem_768_spki: sec.pqc.spki_b64,
         });
       }
 
-      if (path === "/api/billing/subscribe-premier" && request.method === "POST") {
-        const body = await request.json().catch(() => ({}));
-        const last4 = String(body.card_last4 || "4242").slice(-4);
-        const updated = await activatePremier(env.DB, user.id, `$10/mo Premier (card_${last4})`);
+      if (path === "/api/billing/create-checkout-session" && request.method === "POST") {
+        const allowed = await enforceRateLimit(env.DB, `chk:${user.id}`, 20, 60);
+        if (!allowed) return json({ code: 429, msg: "Too many checkout requests" }, 429);
+
+        if (stripeLive) {
+          const origin = url.origin;
+          const formBody = new URLSearchParams({
+            mode: "subscription",
+            customer_email: user.email,
+            "line_items[0][price]": env.STRIPE_PRICE_ID_PREMIER,
+            "line_items[0][quantity]": "1",
+            client_reference_id: String(user.id),
+            success_url: `${origin}/studio?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+            cancel_url: `${origin}/studio?checkout=cancelled`,
+          });
+          const sRes = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`,
+              "Content-Type": "application/x-www-form-urlencoded",
+            },
+            body: formBody.toString(),
+          });
+          const sData = await sRes.json();
+          if (!sRes.ok) {
+            return json({ code: 502, msg: sData.error?.message || "Stripe checkout failed" }, 502);
+          }
+          return json({
+            code: 0,
+            mode: "stripe_live",
+            checkout_url: sData.url,
+            session_id: sData.id,
+          });
+        }
+
+        const sec = await ensureServerSecurity(env.DB, secret);
+        const nonce = crypto.randomUUID();
+        const expiresAt = Math.floor(Date.now() / 1000) + 300;
+        await env.DB.prepare(
+          "INSERT INTO used_nonces (nonce, user_id, expires_at) VALUES (?, ?, ?)"
+        )
+          .bind(nonce, user.id, expiresAt)
+          .run();
+
         return json({
           code: 0,
-          msg: "Welcome to Premier Full Context ($10/month)! Full context mode is now unlocked.",
+          mode: "encrypted_sandbox",
+          price_usd: 10,
+          plan: "premier",
+          checkout_nonce: nonce,
+          rsa_oaep_jwk: sec.oaep.publicJwk,
+          ml_kem_768_spki: sec.pqc.spki_b64,
+        });
+      }
+
+      if (path === "/api/billing/verify-session" && request.method === "POST") {
+        if (!stripeLive) {
+          return json({ code: 400, msg: "Stripe live mode is not enabled on this environment" }, 400);
+        }
+        const body = await request.json().catch(() => ({}));
+        const sessionId = String(body.session_id || "").trim();
+        if (!sessionId.startsWith("cs_")) {
+          return json({ code: 400, msg: "Valid Stripe session_id required" }, 400);
+        }
+        const sRes = await fetch(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, {
+          headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}` },
+        });
+        const sessionObj = await sRes.json();
+        if (!sRes.ok || sessionObj.payment_status !== "paid") {
+          return json({ code: 402, msg: "Stripe session is not paid" }, 402);
+        }
+        if (String(sessionObj.client_reference_id) !== String(user.id)) {
+          await logSecurityEvent(env.DB, user.id, "stripe_session_mismatch", request, sessionId);
+          return json({ code: 403, msg: "Session does not belong to current account" }, 403);
+        }
+        const updated = await activatePremier(
+          env.DB,
+          user.id,
+          `Stripe verified ${sessionId}`,
+          secret,
+          sessionObj.customer || "",
+          sessionObj.subscription || ""
+        );
+        return json({ code: 0, msg: "Stripe payment verified! Premier unlocked.", user: updated });
+      }
+
+      if (path === "/api/billing/subscribe-premier" && request.method === "POST") {
+        const allowed = await enforceRateLimit(env.DB, `sub:${user.id}`, 10, 60);
+        if (!allowed) return json({ code: 429, msg: "Too many subscription attempts" }, 429);
+
+        if (stripeLive && env.ALLOW_SANDBOX_CHECKOUT !== "true") {
+          await logSecurityEvent(env.DB, user.id, "blocked_direct_subscribe", request);
+          return json(
+            {
+              code: 403,
+              msg: "Direct subscription disabled in live Stripe mode. Complete Stripe Checkout to activate Premier.",
+            },
+            403
+          );
+        }
+
+        const body = await request.json().catch(() => ({}));
+        // Require RSA-OAEP-4096 + AES-256-GCM encrypted checkout envelope with single-use nonce
+        if (!body.encrypted_envelope) {
+          return json(
+            {
+              code: 400,
+              msg: "Encrypted RSA-OAEP-4096 + AES-256-GCM checkout envelope is required",
+            },
+            400
+          );
+        }
+
+        const sec = await ensureServerSecurity(env.DB, secret);
+        let decrypted;
+        try {
+          decrypted = await decryptPaymentEnvelope(sec.oaep, body.encrypted_envelope);
+        } catch (err) {
+          await logSecurityEvent(env.DB, user.id, "invalid_payment_envelope", request, err.message);
+          return json({ code: 400, msg: "Payment envelope decryption failed" }, 400);
+        }
+
+        const nonce = String(decrypted.checkout_nonce || "");
+        const now = Math.floor(Date.now() / 1000);
+        const nonceRow = await env.DB.prepare(
+          "SELECT nonce, user_id, expires_at FROM used_nonces WHERE nonce = ?"
+        )
+          .bind(nonce)
+          .first();
+        if (!nonceRow || nonceRow.user_id !== user.id || nonceRow.expires_at < now) {
+          await logSecurityEvent(env.DB, user.id, "checkout_nonce_replay", request, nonce);
+          return json({ code: 403, msg: "Invalid, expired, or replayed checkout nonce" }, 403);
+        }
+        // Consume single-use nonce immediately to prevent replay attacks
+        await env.DB.prepare("DELETE FROM used_nonces WHERE nonce = ?").bind(nonce).run();
+
+        if (Number(decrypted.amount_usd) !== 10 || decrypted.plan !== "premier") {
+          return json({ code: 400, msg: "Invalid checkout amount or plan integrity mismatch" }, 400);
+        }
+
+        const updated = await activatePremier(
+          env.DB,
+          user.id,
+          "$10/mo Premier (RSA-4096 + AES-256-GCM verified)",
+          secret
+        );
+        await logSecurityEvent(env.DB, user.id, "premier_activated", request, nonce);
+        return json({
+          code: 0,
+          msg: "Welcome to Premier Full Context ($10/month)! Verified & encrypted.",
           user: updated,
         });
       }
 
       if (path === "/api/billing/activate-license" && request.method === "POST") {
+        const allowed = await enforceRateLimit(env.DB, `lic:${user.id}`, 12, 60);
+        if (!allowed) return json({ code: 429, msg: "Too many license attempts" }, 429);
+
         const body = await request.json().catch(() => ({}));
         const key = (body.license_key || "").trim().toUpperCase();
-        if (!key.startsWith("SKAI-PREMIER-")) {
+        const cert = (body.license_certificate || "").trim();
+        const now = Math.floor(Date.now() / 1000);
+
+        if (cert) {
+          const sec = await ensureServerSecurity(env.DB, secret);
+          const certPayload = await verifyLicenseCertificate(sec.pss, cert);
+          if (!certPayload || certPayload.plan !== "premier") {
+            await logSecurityEvent(env.DB, user.id, "invalid_license_cert", request);
+            return json({ code: 403, msg: "Invalid or expired RSA-PSS signed license certificate" }, 403);
+          }
+          const updated = await activatePremier(
+            env.DB,
+            user.id,
+            `Verified RSA-PSS certificate (${certPayload.license_key})`,
+            secret
+          );
+          return json({ code: 0, msg: "Premier Full Context certificate verified!", user: updated });
+        }
+
+        if (!/^SKAI-PREMIER-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}$/.test(key)) {
           return json({ code: 400, msg: "Invalid Premier license key format" }, 400);
         }
         const owner = await env.DB.prepare(
-          "SELECT id FROM users WHERE license_key = ? AND plan = 'premier'"
+          "SELECT id, current_period_end FROM users WHERE license_key = ? AND plan = 'premier'"
         )
           .bind(key)
           .first();
-        if (!owner && !key.startsWith("SKAI-PREMIER-DEMO")) {
-          return json({ code: 404, msg: "License key not found or inactive" }, 404);
+        if (!owner || (owner.current_period_end && owner.current_period_end < now)) {
+          await logSecurityEvent(env.DB, user.id, "license_lookup_failed", request, key);
+          return json({ code: 404, msg: "License key not found or expired" }, 404);
         }
-        const updated = await activatePremier(env.DB, user.id, `License sync ${key}`);
+        const updated = await activatePremier(env.DB, user.id, `License sync ${key}`, secret);
         return json({ code: 0, msg: "Premier Full Context license synced!", user: updated });
+      }
+
+      if (path === "/api/billing/verify-license" && request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const cert = (body.license_certificate || "").trim();
+        const sec = await ensureServerSecurity(env.DB, secret);
+        const payload = await verifyLicenseCertificate(sec.pss, cert);
+        if (!payload) {
+          return json({ code: 403, valid: false, msg: "Invalid or expired RSA-PSS certificate" }, 403);
+        }
+        return json({ code: 0, valid: true, payload });
       }
 
       if (path === "/api/billing/cancel" && request.method === "POST") {
@@ -633,7 +986,7 @@ export default {
 
       if (path === "/api/avatars" && request.method === "GET") {
         const rows = await env.DB.prepare(
-          "SELECT * FROM avatars WHERE is_preset = 1 OR user_id = ? ORDER BY is_preset ASC, id DESC"
+          "SELECT * FROM avatars WHERE is_preset = 1 OR user_id = ? ORDER BY is_preset ASC, id ASC"
         )
           .bind(user.id)
           .all();
@@ -661,16 +1014,16 @@ export default {
         const ct = request.headers.get("Content-Type") || "";
         if (ct.includes("multipart/form-data")) {
           const form = await request.formData();
-          name = String(form.get("name") || "").trim();
-          role = String(form.get("role") || role).trim();
-          voiceLang = String(form.get("voice_lang") || voiceLang).trim();
-          thumbnailUrl = String(form.get("thumbnail_url") || "").slice(0, 120000);
+          name = String(form.get("name") || "").trim().slice(0, 80);
+          role = String(form.get("role") || role).trim().slice(0, 140);
+          voiceLang = String(form.get("voice_lang") || voiceLang).trim().slice(0, 12);
+          thumbnailUrl = sanitizeThumbnailUrl(form.get("thumbnail_url"));
         } else {
           const body = await request.json().catch(() => ({}));
-          name = (body.name || "").trim();
-          role = (body.role || role).trim();
-          voiceLang = (body.voice_lang || voiceLang).trim();
-          thumbnailUrl = String(body.thumbnail_url || "").slice(0, 120000);
+          name = (body.name || "").trim().slice(0, 80);
+          role = (body.role || role).trim().slice(0, 140);
+          voiceLang = (body.voice_lang || voiceLang).trim().slice(0, 12);
+          thumbnailUrl = sanitizeThumbnailUrl(body.thumbnail_url);
         }
         if (!name) return json({ code: 400, msg: "Avatar name required" }, 400);
         const now = Math.floor(Date.now() / 1000);
@@ -803,7 +1156,7 @@ export default {
       return json({ code: 404, msg: "API endpoint not found" }, 404);
     } catch (err) {
       console.error(JSON.stringify({ level: "error", path, message: err.message }));
-      return json({ code: 500, msg: err.message || "Internal server error" }, 500);
+      return json({ code: 500, msg: "Internal server error" }, 500);
     }
   },
 };

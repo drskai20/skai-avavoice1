@@ -72,13 +72,13 @@
               </div>
               <div class="stage-canvas" id="stage-canvas">
                 <div class="stage-avatar-circle" id="stage-avatar-circle">
-                  <img src="/assets/avatars/rush.jpg" alt="Rush" />
+                  <img src="/assets/avatars/rush.svg" alt="Rush" />
                 </div>
                 <div class="stage-wave hidden" id="stage-wave">
                   <span></span><span></span><span></span><span></span><span></span>
                 </div>
                 <h4 id="stage-avatar-name">Rush</h4>
-                <p id="stage-avatar-role">Executive Keynotes &amp; SaaS Demos</p>
+                <p id="stage-avatar-role">3D Doodle Cyber Fox • Executive Keynotes</p>
                 <div class="stage-context-chip" id="stage-context-chip">Context: Basic (300 chars)</div>
               </div>
 
@@ -356,9 +356,9 @@
               </div>
 
               <hr class="divider" />
-              <label class="field-label">Have a Premier License Key? Sync Here</label>
+              <label class="field-label">Have a Premier License Key or Signed Certificate? Sync Here</label>
               <div class="license-row">
-                <input class="input" id="sync-license-input" placeholder="SKAI-PREMIER-XXXX-XXXX-XXXX" />
+                <input class="input" id="sync-license-input" placeholder="SKAI-PREMIER-XXXX-XXXX-XXXX or SKAI-CERT-V2..." />
                 <button class="btn btn-outline btn-sm" id="sync-license-btn" type="button">Activate</button>
               </div>
 
@@ -386,19 +386,11 @@
         Upgrade your account to unlock 15,000-char scripts, persistent Persona Context Vaults, AI Script Enhancement, 1080p HD renders, and Desktop App Sync.
       </p>
       <form id="checkout-form">
-        <label class="field-label">Cardholder Name</label>
-        <input class="input" id="chk-name" required value="Premier Creator" />
-        <label class="field-label">Card Number (Stripe Checkout or Instant Test)</label>
-        <input class="input" id="chk-card" required value="4242 4242 4242 4242" maxlength="19" />
-        <div class="field-row">
-          <div>
-            <label class="field-label">Expiry</label>
-            <input class="input" id="chk-exp" required value="12/28" maxlength="5" />
-          </div>
-          <div>
-            <label class="field-label">CVC</label>
-            <input class="input" id="chk-cvc" required value="424" maxlength="4" />
-          </div>
+        <label class="field-label">Account / Billing Holder Name</label>
+        <input class="input" id="chk-name" required value="Premier Creator" maxlength="80" />
+        <div style="margin:12px 0;padding:12px 14px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(56,189,248,0.35);font-size:0.82rem;color:#cbd5e1;line-height:1.5;">
+          <strong style="color:#67e8f9;display:block;margin-bottom:4px;">🔒 End-to-End Encrypted Checkout Protection</strong>
+          Live payments redirect to PCI-DSS Stripe Checkout (we never collect raw card numbers or CVC). Sandbox &amp; challenge tokens are sealed with <strong>RSA-OAEP-4096 + AES-256-GCM</strong> and licensed with <strong>RSA-PSS-4096</strong> (+ <strong>ML-KEM-768</strong> PQC telemetry).
         </div>
         <button type="submit" class="btn btn-premier btn-full">Pay $10.00 / month &amp; Unlock Full Context</button>
       </form>

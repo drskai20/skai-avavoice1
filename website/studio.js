@@ -36,6 +36,69 @@
     deferredInstallPrompt = e;
   });
 
+  function esc(val) {
+    return String(val == null ? '' : val)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function safeUrl(raw, allowBlob = false) {
+    const val = String(raw || '').trim();
+    if (!val) return '';
+    if (val.startsWith('/') && !val.startsWith('//')) return val;
+    if (allowBlob && val.startsWith('blob:')) return val;
+    if (/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(val)) return val;
+    try {
+      const parsed = new URL(val, window.location.origin);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.href;
+    } catch (_) {}
+    return '';
+  }
+
+  function b64urlEncode(bytes) {
+    const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    let bin = '';
+    for (let i = 0; i < arr.length; i += 1) bin += String.fromCharCode(arr[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  async function encryptCheckoutEnvelope(rsaOaepJwk, payloadObj) {
+    if (!window.crypto?.subtle) {
+      throw new Error('WebCrypto is required for encrypted checkout');
+    }
+    const rsaKey = await window.crypto.subtle.importKey(
+      'jwk',
+      rsaOaepJwk,
+      { name: 'RSA-OAEP', hash: 'SHA-512' },
+      false,
+      ['encrypt']
+    );
+    const aesKey = await window.crypto.subtle.generateKey(
+      { name: 'AES-GCM', length: 256 },
+      true,
+      ['encrypt']
+    );
+    const iv = window.crypto.getRandomValues(new Uint8Array(12));
+    const aad = new TextEncoder().encode('skai-premier-checkout-v2');
+    const pt = new TextEncoder().encode(JSON.stringify(payloadObj));
+    const ciphertext = await window.crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv, additionalData: aad, tagLength: 128 },
+      aesKey,
+      pt
+    );
+    const rawAes = await window.crypto.subtle.exportKey('raw', aesKey);
+    const wrappedKey = await window.crypto.subtle.encrypt({ name: 'RSA-OAEP' }, rsaKey, rawAes);
+    return {
+      alg: 'RSA-OAEP-4096+AES-256-GCM',
+      wrapped_key_b64: b64urlEncode(wrappedKey),
+      iv_b64: b64urlEncode(iv),
+      ciphertext_b64: b64urlEncode(ciphertext),
+    };
+  }
+
   function toast(msg) {
     const el = document.getElementById('toast');
     if (!el) return;
@@ -180,11 +243,12 @@
   }
 
   function avatarBadgeHtml(av) {
-    if (av.thumbnail_url) {
-      return `<img src="${av.thumbnail_url}" alt="${av.name}" />`;
+    const thumb = safeUrl(av.thumbnail_url, false);
+    if (thumb) {
+      return `<img src="${esc(thumb)}" alt="${esc(av.name)}" />`;
     }
     const initials = (av.name || 'AV').split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-    return initials;
+    return esc(initials);
   }
 
   function renderAvatars() {
@@ -201,10 +265,10 @@
       const item = document.createElement('div');
       item.className = `avatar-item ${av.id === state.selectedAvatarId ? 'active' : ''}`;
       item.innerHTML = `
-        <div class="avatar-dot" style="background:${av.accent_color || '#6366f1'}">${avatarBadgeHtml(av)}</div>
+        <div class="avatar-dot" style="background:${esc(av.accent_color || '#6366f1')}">${avatarBadgeHtml(av)}</div>
         <div class="avatar-item-meta">
-          <div class="avatar-item-name">${av.name}</div>
-          <div class="avatar-item-role">${av.role || 'Presenter'} • ${av.voice_lang}</div>
+          <div class="avatar-item-name">${esc(av.name)}</div>
+          <div class="avatar-item-role">${esc(av.role || 'Presenter')} • ${esc(av.voice_lang)}</div>
         </div>
       `;
       item.addEventListener('click', () => {
@@ -217,10 +281,10 @@
       const card = document.createElement('div');
       card.className = 'avatar-card';
       card.innerHTML = `
-        <div class="avatar-dot" style="background:${av.accent_color || '#6366f1'}">${avatarBadgeHtml(av)}</div>
-        <strong>${av.name}</strong>
-        <p style="font-size:0.8rem;color:#94a3b8">${av.role || 'Custom Avatar'}</p>
-        <span class="work-status">${av.is_preset ? 'Premier Preset' : 'Custom'} • ${av.voice_lang}</span>
+        <div class="avatar-dot" style="background:${esc(av.accent_color || '#6366f1')}">${avatarBadgeHtml(av)}</div>
+        <strong>${esc(av.name)}</strong>
+        <p style="font-size:0.8rem;color:#94a3b8">${esc(av.role || 'Custom Avatar')}</p>
+        <span class="work-status">${av.is_preset ? 'Premier Preset' : 'Custom'} • ${esc(av.voice_lang)}</span>
       `;
 
       const row = document.createElement('div');
@@ -294,8 +358,8 @@
       const card = document.createElement('div');
       card.className = `ctx-card ${String(ctx.id) === String(state.selectedContextId) ? 'active' : ''}`;
       card.innerHTML = `
-        <h4>${ctx.title}</h4>
-        <p>${ctx.persona || 'No persona set'} • ${ctx.tone || 'Clear'}</p>
+        <h4>${esc(ctx.title)}</h4>
+        <p>${esc(ctx.persona || 'No persona set')} • ${esc(ctx.tone || 'Clear')}</p>
       `;
       card.addEventListener('click', () => {
         state.selectedContextId = ctx.id;
@@ -353,17 +417,19 @@
       card.className = 'work-card';
       const av = state.avatars.find((a) => a.id === v.avatar_id) || { name: v.avatar_name, thumbnail_url: v.avatar_thumb, accent_color: v.avatar_color };
 
+      const safeMediaUrl = safeUrl(mediaUrl, true);
+      const statusToken = String(v.status || 'completed').replace(/[^a-z0-9_-]/gi, '');
       card.innerHTML = `
         <div class="panel-header">
-          <strong>${v.title}</strong>
-          <span class="work-status ${v.status}">${v.status.toUpperCase()} (${v.progress}%)</span>
+          <strong>${esc(v.title)}</strong>
+          <span class="work-status ${esc(statusToken)}">${esc((v.status || '').toUpperCase())} (${Number(v.progress) || 0}%)</span>
         </div>
         <div class="work-preview">
-          ${mediaUrl
-            ? `<video controls playsinline src="${mediaUrl}"></video>`
-            : `<div style="padding:16px;text-align:center;color:#94a3b8;font-size:0.84rem">${v.avatar_name || 'Avatar'} • ${v.quality} • ${v.char_count} chars<br/>${v.message || ''}</div>`}
+          ${safeMediaUrl
+            ? `<video controls playsinline src="${esc(safeMediaUrl)}"></video>`
+            : `<div style="padding:16px;text-align:center;color:#94a3b8;font-size:0.84rem">${esc(v.avatar_name || 'Avatar')} • ${esc(v.quality)} • ${Number(v.char_count) || 0} chars<br/>${esc(v.message || '')}</div>`}
         </div>
-        <p style="font-size:0.8rem;color:#94a3b8">${v.script_text.slice(0, 120)}${v.script_text.length > 120 ? '...' : ''}</p>
+        <p style="font-size:0.8rem;color:#94a3b8">${esc((v.script_text || '').slice(0, 120))}${(v.script_text || '').length > 120 ? '...' : ''}</p>
         <div class="btn-row"></div>
       `;
 
@@ -462,7 +528,7 @@
       const row = document.createElement('div');
       row.className = 'billing-row';
       const amt = ev.amount_cents ? `$${(ev.amount_cents / 100).toFixed(2)}` : '$0.00';
-      row.innerHTML = `<span>${ev.reference || ev.event_type}</span><strong>${amt}</strong>`;
+      row.innerHTML = `<span>${esc(ev.reference || ev.event_type)}</span><strong>${esc(amt)}</strong>`;
       box.appendChild(row);
     });
   }
@@ -553,7 +619,16 @@
       const list = document.getElementById('studio-uploaded-list');
       const row = document.createElement('div');
       row.className = 'billing-row';
-      row.innerHTML = `<span>[${platform.toUpperCase()}] ${file.name}</span><a href="${dlUrl}" download="${file.name}" style="color:#67e8f9;font-weight:600">Download</a>`;
+      const labelSpan = document.createElement('span');
+      labelSpan.textContent = `[${platform.toUpperCase()}] ${file.name}`;
+      const dlEl = document.createElement('a');
+      dlEl.href = safeUrl(dlUrl, true) || '#';
+      dlEl.download = file.name;
+      dlEl.style.color = '#67e8f9';
+      dlEl.style.fontWeight = '600';
+      dlEl.textContent = 'Download';
+      row.appendChild(labelSpan);
+      row.appendChild(dlEl);
       list.prepend(row);
       e.target.reset();
       toast(`App file "${file.name}" ready for ${platform}!`);
@@ -840,21 +915,38 @@
       toast('Switched to new public session');
     });
 
-    // $10 Premier Checkout submission
+    // $10 Premier Checkout submission (Stripe Checkout or RSA-OAEP-4096 + AES-256-GCM Encrypted Nonce)
     document.getElementById('checkout-form').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
       try {
         const sessionInfo = await api('/api/billing/create-checkout-session', { method: 'POST' });
         if (sessionInfo.mode === 'stripe_live' && sessionInfo.checkout_url) {
           window.location.href = sessionInfo.checkout_url;
           return;
         }
-        const card = document.getElementById('chk-card').value.replace(/\s+/g, '');
+        if (!sessionInfo.rsa_oaep_jwk || !sessionInfo.checkout_nonce) {
+          throw new Error('Server checkout security challenge missing');
+        }
+        const holder = (document.getElementById('chk-name')?.value || 'Premier Creator').trim();
+        const envelope = await encryptCheckoutEnvelope(sessionInfo.rsa_oaep_jwk, {
+          checkout_nonce: sessionInfo.checkout_nonce,
+          plan: 'premier',
+          amount_usd: 10,
+          holder,
+          client_ts: Math.floor(Date.now() / 1000),
+        });
         const res = await api('/api/billing/subscribe-premier', {
           method: 'POST',
-          body: JSON.stringify({ card_last4: card.slice(-4) }),
+          body: JSON.stringify({ encrypted_envelope: envelope }),
         });
         state.user = res.user;
+        if (res.user?.license_certificate) {
+          try {
+            localStorage.setItem('skai_premier_certificate', res.user.license_certificate);
+          } catch (_) {}
+        }
         closeCheckoutModal();
         renderHeaderAndPlan();
         updateStage();
@@ -862,6 +954,8 @@
         toast(res.msg);
       } catch (err) {
         toast(err.message);
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
       }
     });
 
@@ -875,11 +969,15 @@
     });
 
     document.getElementById('sync-license-btn').addEventListener('click', async () => {
-      const key = document.getElementById('sync-license-input').value.trim();
+      const val = document.getElementById('sync-license-input').value.trim();
+      if (!val) return toast('Enter a Premier License Key or SKAI-CERT-V2 certificate');
       try {
+        const payload = val.startsWith('SKAI-CERT-V2.')
+          ? { license_certificate: val }
+          : { license_key: val };
         const res = await api('/api/billing/activate-license', {
           method: 'POST',
-          body: JSON.stringify({ license_key: key }),
+          body: JSON.stringify(payload),
         });
         state.user = res.user;
         renderHeaderAndPlan();
@@ -908,6 +1006,20 @@
   async function init() {
     bindEvents();
     await ensureSession();
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('checkout') === 'success' && params.get('session_id')) {
+      try {
+        const res = await api('/api/billing/verify-session', {
+          method: 'POST',
+          body: JSON.stringify({ session_id: params.get('session_id') }),
+        });
+        if (res.user) state.user = res.user;
+        toast(res.msg || 'Stripe checkout verified!');
+        window.history.replaceState({}, '', window.location.pathname + window.location.hash);
+      } catch (err) {
+        toast(err.message || 'Could not verify checkout session');
+      }
+    }
     await refreshAll();
     if (window.location.hash === '#upgrade' && !isPremier()) {
       openCheckoutModal();

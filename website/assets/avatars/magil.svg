@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="magilBg" cx="50%" cy="35%" r="70%">
+      <stop offset="0%" stop-color="#0c4a6e"/>
+      <stop offset="65%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#060913"/>
+    </radialGradient>
+    <radialGradient id="owlBody" cx="38%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="55%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#1e3a8a"/>
+    </radialGradient>
+    <radialGradient id="owlBelly" cx="50%" cy="40%" r="65%">
+      <stop offset="0%" stop-color="#f0f9ff"/>
+      <stop offset="100%" stop-color="#bae6fd"/>
+    </radialGradient>
+    <filter id="owlShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" fill="url(#magilBg)"/>
+  <!-- Doodle stars & squiggles -->
+  <g stroke="#a5b4fc" stroke-width="4" stroke-linecap="round" fill="none" opacity="0.65">
+    <path d="M74 128 Q94 106 112 128"/>
+    <circle cx="426" cy="120" r="12"/>
+    <path d="M402 382 L424 382 M413 371 L413 393"/>
+  </g>
+  <!-- 3D Doodle Owl Tufted Ears -->
+  <g filter="url(#owlShadow)">
+    <path d="M138 158 L108 76 C126 70 166 94 190 128 Z" fill="#0284c7" stroke="#0f172a" stroke-width="7" stroke-linejoin="round"/>
+    <path d="M374 158 L404 76 C386 70 346 94 322 128 Z" fill="#0284c7" stroke="#0f172a" stroke-width="7" stroke-linejoin="round"/>
+    <!-- Body / Wings -->
+    <ellipse cx="256" cy="436" rx="146" ry="118" fill="url(#owlBody)" stroke="#0f172a" stroke-width="7"/>
+    <ellipse cx="256" cy="452" rx="92" ry="86" fill="url(#owlBelly)"/>
+    <!-- Head -->
+    <ellipse cx="256" cy="244" rx="142" ry="126" fill="url(#owlBody)" stroke="#0f172a" stroke-width="7"/>
+    <!-- Facial Disk -->
+    <circle cx="198" cy="236" r="64" fill="url(#owlBelly)" stroke="#0f172a" stroke-width="5"/>
+    <circle cx="314" cy="236" r="64" fill="url(#owlBelly)" stroke="#0f172a" stroke-width="5"/>
+    <!-- 3D Clay Specular -->
+    <ellipse cx="214" cy="144" rx="48" ry="18" fill="#7dd3fc" opacity="0.45"/>
+  </g>
+  <!-- Expressive Eyes -->
+  <circle cx="198" cy="238" r="30" fill="#0f172a"/>
+  <circle cx="314" cy="238" r="30" fill="#0f172a"/>
+  <circle cx="188" cy="226" r="11" fill="#ffffff"/>
+  <circle cx="304" cy="226" r="11" fill="#ffffff"/>
+  <circle cx="208" cy="248" r="5" fill="#38bdf8"/>
+  <circle cx="324" cy="248" r="5" fill="#38bdf8"/>
+  <!-- Doodle Creative Glasses -->
+  <g stroke="#6366f1" stroke-width="8" fill="none">
+    <circle cx="198" cy="238" r="52"/>
+    <circle cx="314" cy="238" r="52"/>
+    <path d="M250 236 L262 236"/>
+  </g>
+  <!-- Cute 3D Beak -->
+  <path d="M234 274 Q256 262 278 274 L256 312 Z" fill="#fbbf24" stroke="#0f172a" stroke-width="6" stroke-linejoin="round"/>
+  <!-- Cheeks -->
+  <ellipse cx="144" cy="278" rx="16" ry="9" fill="#f472b6" opacity="0.5"/>
+  <ellipse cx="368" cy="278" rx="16" ry="9" fill="#f472b6" opacity="0.5"/>
+</svg>

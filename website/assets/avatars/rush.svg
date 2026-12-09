@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="rushBg" cx="45%" cy="35%" r="70%">
+      <stop offset="0%" stop-color="#312e81"/>
+      <stop offset="65%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#060913"/>
+    </radialGradient>
+    <radialGradient id="foxFur" cx="38%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#fb923c"/>
+      <stop offset="55%" stop-color="#ea580c"/>
+      <stop offset="100%" stop-color="#9a3412"/>
+    </radialGradient>
+    <radialGradient id="foxCream" cx="50%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#fff7ed"/>
+      <stop offset="100%" stop-color="#fed7aa"/>
+    </radialGradient>
+    <filter id="clayShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" fill="url(#rushBg)"/>
+  <!-- Doodle background sparkles -->
+  <g stroke="#38bdf8" stroke-width="4" stroke-linecap="round" opacity="0.65">
+    <path d="M74 118 L94 118 M84 108 L84 128"/>
+    <path d="M418 96 L434 96 M426 88 L426 104"/>
+    <circle cx="430" cy="390" r="10" fill="none"/>
+    <path d="M68 380 Q84 360 98 382" fill="none"/>
+  </g>
+  <!-- Headphone band -->
+  <path d="M120 264 C118 118 394 118 392 264" fill="none" stroke="#6366f1" stroke-width="24" stroke-linecap="round" filter="url(#clayShadow)"/>
+  <path d="M120 264 C118 124 394 124 392 264" fill="none" stroke="#a5b4fc" stroke-width="6" stroke-linecap="round" opacity="0.7"/>
+  <!-- 3D Fox Ears -->
+  <g filter="url(#clayShadow)">
+    <path d="M138 206 L112 84 C108 68 126 62 140 72 L222 146 Z" fill="url(#foxFur)" stroke="#0f172a" stroke-width="7" stroke-linejoin="round"/>
+    <path d="M148 186 L132 104 L196 150 Z" fill="#fecdd3"/>
+    <path d="M374 206 L400 84 C404 68 386 62 372 72 L290 146 Z" fill="url(#foxFur)" stroke="#0f172a" stroke-width="7" stroke-linejoin="round"/>
+    <path d="M364 186 L380 104 L316 150 Z" fill="#fecdd3"/>
+  </g>
+  <!-- Shoulders / Cyber Hoodie -->
+  <path d="M98 512 C110 388 176 356 256 356 C336 356 402 388 414 512 Z" fill="#4f46e5" stroke="#0f172a" stroke-width="7"/>
+  <path d="M190 364 L256 436 L322 364" fill="none" stroke="#22d3ee" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- 3D Doodle Fox Head -->
+  <g filter="url(#clayShadow)">
+    <path d="M126 252 C126 164 184 124 256 124 C328 124 386 164 386 252 C386 326 322 378 256 378 C190 378 126 326 126 252 Z" fill="url(#foxFur)" stroke="#0f172a" stroke-width="7"/>
+    <!-- Cheek Cream Fur -->
+    <path d="M130 264 C162 246 218 266 256 306 C294 266 350 246 382 264 C372 332 316 376 256 376 C196 376 140 332 130 264 Z" fill="url(#foxCream)"/>
+    <!-- 3D Highlight -->
+    <ellipse cx="212" cy="166" rx="44" ry="18" fill="#fdba74" opacity="0.45" transform="rotate(-14 212 166)"/>
+  </g>
+  <!-- Headphone Cups -->
+  <rect x="92" y="218" width="46" height="92" rx="22" fill="#06b6d4" stroke="#0f172a" stroke-width="7"/>
+  <rect x="374" y="218" width="46" height="92" rx="22" fill="#06b6d4" stroke="#0f172a" stroke-width="7"/>
+  <!-- Expressive 3D Eyes -->
+  <g>
+    <ellipse cx="204" cy="238" rx="24" ry="26" fill="#0f172a"/>
+    <ellipse cx="308" cy="238" rx="24" ry="26" fill="#0f172a"/>
+    <circle cx="196" cy="228" r="9" fill="#ffffff"/>
+    <circle cx="300" cy="228" r="9" fill="#ffffff"/>
+    <circle cx="212" cy="248" r="4" fill="#38bdf8"/>
+    <circle cx="316" cy="248" r="4" fill="#38bdf8"/>
+  </g>
+  <!-- 3D Nose & Cheerful Doodle Smile -->
+  <ellipse cx="256" cy="288" rx="20" ry="14" fill="#0f172a"/>
+  <ellipse cx="250" cy="284" rx="7" ry="4" fill="#94a3b8" opacity="0.6"/>
+  <path d="M224 316 Q256 344 288 316" fill="none" stroke="#0f172a" stroke-width="7" stroke-linecap="round"/>
+  <!-- Rosy 3D Cheeks -->
+  <ellipse cx="170" cy="282" rx="18" ry="10" fill="#fb7185" opacity="0.45"/>
+  <ellipse cx="342" cy="282" rx="18" ry="10" fill="#fb7185" opacity="0.45"/>
+</svg>

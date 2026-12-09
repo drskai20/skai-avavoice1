@@ -87,13 +87,35 @@ CREATE TABLE IF NOT EXISTS billing_events (
     created_at INTEGER NOT NULL,
     FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS rate_limits (
+    bucket TEXT PRIMARY KEY,
+    hits INTEGER NOT NULL DEFAULT 1,
+    reset_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS used_nonces (
+    nonce TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    purpose TEXT NOT NULL DEFAULT 'checkout',
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS security_audit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER,
+    event TEXT NOT NULL,
+    detail TEXT DEFAULT '',
+    ip TEXT DEFAULT '',
+    created_at INTEGER NOT NULL
+);
 """
 
 PRESET_AVATARS = [
-    ("Rush", "Executive Keynotes & SaaS Demos", "en", "#6366f1", "/assets/avatars/rush.jpg"),
-    ("Magil", "Product Walkthroughs & Creative Tech", "en", "#0ea5e9", "/assets/avatars/magil.jpg"),
-    ("Lishi", "Bilingual Global Creator (EN / ZH)", "zh", "#ec4899", "/assets/avatars/lishi.jpg"),
-    ("Vedh", "AI Engineering & Studio Host", "en", "#10b981", "/assets/avatars/vedh.svg"),
+    ("Rush", "3D Doodle Cyber Fox • Executive Keynotes", "en", "#6366f1", "/assets/avatars/rush.svg"),
+    ("Magil", "3D Doodle Studio Owl • Product & Tech", "en", "#0ea5e9", "/assets/avatars/magil.svg"),
+    ("Lishi", "3D Doodle Red Panda • Bilingual Creator", "zh", "#ec4899", "/assets/avatars/lishi.svg"),
+    ("Vedh", "3D Doodle Tech Koala • AI Engineering", "en", "#10b981", "/assets/avatars/vedh.svg"),
 ]
 
 
